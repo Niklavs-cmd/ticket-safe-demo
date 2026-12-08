@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="TicketSafe: a local blockchain ticket resale demo with test funds and single-use admission."
+    />
+    <title>TicketSafe — Local ticketing demo</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <div class="demo-bar">
+      <span class="demo-label">LOCAL SANDBOX</span> Fictional events. Test funds
+      only. <span>No wallet extension needed.</span>
+    </div>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="TicketSafe home"
+        ><span class="brand-icon">t<span>✓</span></span
+        >TicketSafe<span class="brand-tag">LAB</span></a
+      >
+      <div class="top-actions">
+        <span id="chain-status" class="chain-status"
+          >Connecting to local chain…</span
+        ><button class="quiet" id="refresh">Refresh</button>
+      </div>
+    </header>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <p class="eyebrow">WORKSPACE</p>
+        <nav aria-label="Main navigation">
+          <button data-view="market" class="active">
+            <span>◈</span>Marketplace
+          </button>
+          <button data-view="wallet"><span>▣</span>My tickets</button>
+          <button data-view="organizer"><span>⌘</span>Organizer studio</button>
+          <button data-view="gate"><span>⌗</span>Gate simulator</button>
+          <button data-view="ledger"><span>≋</span>Transaction ledger</button>
+          <button data-view="design"><span>◇</span>How it works</button>
+        </nav>
+        <div class="persona-panel">
+          <label for="persona">Demo account</label>
+          <select id="persona">
+            <option value="bob">Bob · buyer</option>
+            <option value="alice">Alice · seller</option>
+            <option value="charlie">Charlie · second buyer</option>
+            <option value="organizer">Organizer · issuer</option>
+            <option value="gate">Gate · admission</option>
+          </select>
+          <p>
+            Switch roles to explore the full journey. These accounts have no
+            real value.
+          </p>
+          <div id="account-summary"></div>
+        </div>
+        <div class="sidebar-footer">Group 9<br />Blockchain for business</div>
+      </aside>
+      <main id="content" tabindex="-1">
+        <div class="loading">Preparing your local ticket exchange…</div>
+      </main>
+    </div>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+    <dialog id="modal">
+      <div id="modal-content"></div>
+      <button id="close-modal" class="modal-close" aria-label="Close dialog">
+        ×
+      </button>
+    </dialog>
+  </body>
+</html>

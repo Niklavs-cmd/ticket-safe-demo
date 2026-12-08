@@ -1,0 +1,15 @@
+node_modules/
+artifacts/
+cache/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Thumbs.db
+# Presentation assets and build sources must stay outside this repository.
+*.pptx
+*.pdf
+presentation*/
+.build/

@@ -9,6 +9,7 @@ import {
   ContractFactory,
   formatUnits,
   parseEther,
+  parseUnits,
 } from "ethers";
 
 export const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -187,6 +188,8 @@ export async function signEntry(ctx, role, id, overrides = {}) {
 }
 
 export async function snapshot(ctx) {
+  const roleFor = (address) =>
+    ctx.roles.find((r) => ctx.addresses[r] === address) ?? "external";
   const count = Number(await ctx.contract.ticketCount());
   const eventCount = Number(await ctx.contract.eventCount());
   const events = await Promise.all(
@@ -205,16 +208,63 @@ export async function snapshot(ctx) {
   const tickets = await Promise.all(
     Array.from({ length: count }, async (_, i) => {
       const t = await ctx.contract.tickets(i + 1);
+      const claim = await ctx.contract.claims(i + 1);
+      const purchaseCount = Number(await ctx.contract.purchaseCount(i + 1));
+      const purchaseStatus = t.voided
+        ? "refunded"
+        : t.used
+          ? "released"
+          : "held";
+      const purchases = await Promise.all(
+        Array.from({ length: purchaseCount }, async (_, j) => {
+          const p = await ctx.contract.purchaseAt(i + 1, j);
+          return {
+            sellerRole: roleFor(p.seller),
+            buyerRole: roleFor(p.buyer),
+            amount: displayUnits(p.amount),
+            fee: displayUnits(p.fee),
+            status: purchaseStatus,
+          };
+        }),
+      );
+      const latest = purchases.at(-1);
+      const claimStatus = ["none", "pending", "rejected", "approved"][
+        Number(claim.status)
+      ];
       return {
         id: i + 1,
         eventId: Number(t.eventId),
         owner: t.owner,
-        ownerRole:
-          ctx.roles.find((r) => ctx.addresses[r] === t.owner) ?? "external",
+        ownerRole: roleFor(t.owner),
         price: displayUnits(t.price),
         revision: Number(t.revision),
         nonce: Number(t.nonce),
         used: t.used,
+        voided: t.voided,
+        claimStatus,
+        claimReason: [null, "entry_refused", "event_cancelled", "other"][
+          Number(claim.reason)
+        ],
+        protectionStatus: t.voided
+          ? "refunded"
+          : t.used
+            ? "released"
+            : claimStatus === "pending"
+              ? "under_review"
+              : latest
+                ? "held"
+                : "not_purchased",
+        escrow: latest
+          ? {
+              amount: latest.amount,
+              fee: latest.fee,
+              sellerRole: latest.sellerRole,
+              buyerRole: latest.buyerRole,
+              totalHeld: displayUnits(await ctx.contract.heldAmount(i + 1)),
+              purchaseCount,
+            }
+          : null,
+        purchases,
       };
     }),
   );
@@ -224,6 +274,22 @@ export async function snapshot(ctx) {
       address: ctx.addresses[role],
       balance: displayUnits(await ctx.provider.getBalance(ctx.addresses[role])),
       credits: displayUnits(await ctx.contract.credits(ctx.addresses[role])),
+      pendingSales: displayUnits(
+        tickets
+          .flatMap((t) => t.purchases)
+          .filter((p) => p.status === "held" && p.sellerRole === role)
+          .reduce(
+            (total, p) =>
+              total + parseUnits(p.amount, 15) - parseUnits(p.fee, 15),
+            0n,
+          ),
+      ),
+      pendingPurchases: displayUnits(
+        tickets
+          .flatMap((t) => t.purchases)
+          .filter((p) => p.status === "held" && p.buyerRole === role)
+          .reduce((total, p) => total + parseUnits(p.amount, 15), 0n),
+      ),
     })),
   );
   const logs = await ctx.contract.queryFilter("*", ctx.startBlock, "latest");

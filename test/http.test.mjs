@@ -93,6 +93,16 @@ test("browser API completes purchase, pass generation, redemption and replay rej
   });
   assert.equal(sale.status, 200);
   assert.equal(sale.state.tickets[0].ownerRole, "bob");
+  assert.equal(sale.state.tickets[0].protectionStatus, "held");
+  assert.equal(sale.state.tickets[0].escrow.amount, "80.0");
+  assert.equal(
+    sale.state.accounts.find((a) => a.role === "alice").credits,
+    "0.0",
+  );
+  assert.equal(
+    sale.state.accounts.find((a) => a.role === "alice").pendingSales,
+    "76.0",
+  );
   const pass = await post({ role: "bob", action: "proof", ticketId: 1 });
   assert.equal(pass.status, 200);
   assert.match(pass.qr, /^data:image\/png/);
@@ -103,6 +113,12 @@ test("browser API completes purchase, pass generation, redemption and replay rej
   });
   assert.equal(entry.status, 200);
   assert.equal(entry.state.tickets[0].used, true);
+  assert.equal(entry.state.tickets[0].protectionStatus, "released");
+  assert.equal(entry.state.tickets[0].escrow.totalHeld, "0.0");
+  assert.equal(
+    entry.state.accounts.find((a) => a.role === "alice").credits,
+    "76.0",
+  );
   const replay = await post({
     role: "gate",
     action: "redeem",
@@ -141,4 +157,140 @@ test("organizer API creates a policy and issues a new ticket", async () => {
   });
   assert.equal(issued.status, 200);
   assert.equal(issued.state.tickets.at(-1).ownerRole, "charlie");
+});
+
+test("claim API freezes entry and requires support approval before a full refund", async () => {
+  await post({ role: "organizer", action: "reset" });
+  await post({
+    role: "bob",
+    action: "buy",
+    ticketId: 1,
+    revision: 1,
+    price: "80",
+  });
+  const pass = await post({ role: "bob", action: "proof", ticketId: 1 });
+  const claim = await post({
+    role: "bob",
+    action: "reportIssue",
+    ticketId: 1,
+    reason: "entry_refused",
+  });
+  assert.equal(claim.status, 200);
+  assert.equal(claim.state.tickets[0].claimStatus, "pending");
+  assert.equal(claim.state.tickets[0].protectionStatus, "under_review");
+  assert.equal(
+    claim.state.accounts.find((a) => a.role === "bob").credits,
+    "0.0",
+  );
+  assert.equal(
+    (await post({ role: "bob", action: "proof", ticketId: 1 })).status,
+    400,
+  );
+  assert.equal(
+    (await post({ role: "gate", action: "redeem", proof: pass.code })).status,
+    400,
+  );
+  assert.equal(
+    (
+      await post({
+        role: "bob",
+        action: "resolveRefund",
+        ticketId: 1,
+        approved: true,
+      })
+    ).status,
+    400,
+  );
+  const refund = await post({
+    role: "organizer",
+    action: "resolveRefund",
+    ticketId: 1,
+    approved: true,
+  });
+  assert.equal(refund.status, 200);
+  assert.equal(refund.state.tickets[0].voided, true);
+  assert.equal(refund.state.tickets[0].protectionStatus, "refunded");
+  assert.equal(
+    refund.state.accounts.find((a) => a.role === "bob").credits,
+    "80.0",
+  );
+  assert.equal(
+    (await post({ role: "bob", action: "proof", ticketId: 1 })).status,
+    400,
+  );
+});
+
+test("API validates claim reason and boolean decision, and rejected claims can enter", async () => {
+  await post({ role: "organizer", action: "reset" });
+  await post({
+    role: "bob",
+    action: "buy",
+    ticketId: 1,
+    revision: 1,
+    price: "80",
+  });
+  assert.equal(
+    (
+      await post({
+        role: "bob",
+        action: "reportIssue",
+        ticketId: 1,
+        reason: "arbitrary text",
+      })
+    ).status,
+    400,
+  );
+  await post({
+    role: "bob",
+    action: "reportIssue",
+    ticketId: 1,
+    reason: "other",
+  });
+  for (const approved of ["false", 0, null])
+    assert.equal(
+      (
+        await post({
+          role: "organizer",
+          action: "resolveRefund",
+          ticketId: 1,
+          approved,
+        })
+      ).status,
+      400,
+    );
+  const decision = await post({
+    role: "organizer",
+    action: "resolveRefund",
+    ticketId: 1,
+    approved: false,
+  });
+  assert.equal(decision.status, 200);
+  assert.equal(decision.state.tickets[0].claimStatus, "rejected");
+  const pass = await post({ role: "bob", action: "proof", ticketId: 1 });
+  assert.equal(
+    (await post({ role: "gate", action: "redeem", proof: pass.code })).status,
+    200,
+  );
+});
+
+test("snapshot preserves fractional pending proceeds without rejecting small fees", async () => {
+  await post({ role: "organizer", action: "reset" });
+  await post({ role: "alice", action: "list", ticketId: 2, price: "0.01" });
+  const purchase = await post({
+    role: "bob",
+    action: "buy",
+    ticketId: 2,
+    revision: 1,
+    price: "0.01",
+  });
+  assert.equal(purchase.status, 200);
+  assert.equal(purchase.state.tickets[1].escrow.fee, "0.0005");
+  assert.equal(
+    purchase.state.accounts.find((a) => a.role === "alice").pendingSales,
+    "0.0095",
+  );
+  assert.equal(
+    purchase.state.accounts.find((a) => a.role === "bob").pendingPurchases,
+    "0.01",
+  );
 });

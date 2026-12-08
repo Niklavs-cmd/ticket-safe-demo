@@ -15,10 +15,17 @@ contract TicketSafe is EIP712, ReentrancyGuard {
     uint256 public eventCount;
     uint256 public ticketCount;
     struct EventInfo { string name; uint256 faceValue; uint16 feeBps; uint256 capacity; uint256 issued; }
-    struct Ticket { uint256 eventId; address owner; uint256 price; uint256 revision; uint256 nonce; bool used; }
+    struct Ticket { uint256 eventId; address owner; uint256 price; uint256 revision; uint256 nonce; bool used; bool voided; }
+    struct Purchase { address seller; address buyer; uint256 amount; uint256 fee; }
+    enum ClaimStatus { None, Pending, Rejected, Approved }
+    struct Claim { ClaimStatus status; uint8 reason; }
     mapping(uint256 => EventInfo) public events;
     mapping(uint256 => Ticket) public tickets;
     mapping(address => uint256) public credits;
+    mapping(uint256 => Purchase[]) private purchases;
+    mapping(uint256 => Claim) public claims;
+    mapping(uint256 => uint256) public heldAmount;
+    uint256 public constant MAX_PURCHASES = 20;
     bytes32 public constant ENTRY_TYPEHASH = keccak256("Entry(uint256 ticketId,address owner,address gate,uint256 nonce,uint256 deadline,bytes32 deploymentId)");
 
     event EventCreated(uint256 indexed eventId, string name, uint256 faceValue, uint16 feeBps);
@@ -28,6 +35,11 @@ contract TicketSafe is EIP712, ReentrancyGuard {
     event Purchased(uint256 indexed ticketId, address indexed seller, address indexed buyer, uint256 price, uint256 fee);
     event Redeemed(uint256 indexed ticketId, address indexed owner, address indexed gate);
     event Withdrawn(address indexed account, uint256 amount);
+    event PaymentHeld(uint256 indexed ticketId, address indexed buyer, uint256 amount);
+    event ProceedsReleased(uint256 indexed ticketId, address indexed seller, uint256 amount, uint256 fee);
+    event IssueReported(uint256 indexed ticketId, address indexed buyer, uint8 reason);
+    event RefundResolved(uint256 indexed ticketId, bool approved);
+    event BuyerRefunded(uint256 indexed ticketId, address indexed buyer, uint256 amount);
 
     modifier onlyOrganizer() { require(msg.sender == organizer, "Organizer only"); _; }
     constructor(address gate_, bytes32 deploymentId_) EIP712("TicketSafe", "1") {
@@ -45,13 +57,16 @@ contract TicketSafe is EIP712, ReentrancyGuard {
         require(e.capacity > 0 && e.issued < e.capacity, "Event missing or full");
         require(owner != address(0) && owner != address(this), "Invalid owner");
         e.issued++;
-        tickets[++ticketCount] = Ticket(eventId, owner, 0, 0, 0, false);
+        tickets[++ticketCount] = Ticket(eventId, owner, 0, 0, 0, false, false);
         emit Issued(ticketCount, eventId, owner);
     }
     function list(uint256 id, uint256 price) external {
         Ticket storage t = tickets[id];
         require(t.owner == msg.sender, "Owner only");
         require(!t.used, "Ticket already used");
+        require(!t.voided, "Ticket refunded and void");
+        require(claims[id].status != ClaimStatus.Pending, "Refund review pending");
+        require(purchases[id].length < MAX_PURCHASES, "Resale limit reached");
         require(price > 0 && price <= events[t.eventId].faceValue, "Price exceeds cap or is zero");
         t.price = price; t.revision++; t.nonce++;
         emit Listed(id, msg.sender, price, t.revision);
@@ -64,10 +79,13 @@ contract TicketSafe is EIP712, ReentrancyGuard {
         emit ListingCancelled(id);
     }
     /// @dev Expected revision binds checkout to the exact listing the buyer saw.
-    /// Payment and ownership settle together; recipients withdraw their credited proceeds.
+    /// Ownership changes atomically with custody of the payment, not a seller payout.
+    /// Every sale in the chain stays held until entry; resale cannot free a bad seller's funds.
     function buy(uint256 id, uint256 expectedRevision) external payable nonReentrant {
         Ticket storage t = tickets[id];
-        require(t.price > 0 && !t.used, "Ticket unavailable");
+        require(t.price > 0 && !t.used && !t.voided, "Ticket unavailable");
+        require(claims[id].status != ClaimStatus.Pending, "Refund review pending");
+        require(purchases[id].length < MAX_PURCHASES, "Resale limit reached");
         require(t.revision == expectedRevision, "Listing changed; refresh");
         require(t.owner != msg.sender, "Cannot buy own ticket");
         require(msg.value == t.price, "Exact payment required");
@@ -75,8 +93,11 @@ contract TicketSafe is EIP712, ReentrancyGuard {
         uint256 price = t.price;
         uint256 fee = price * events[t.eventId].feeBps / 10000;
         t.owner = msg.sender; t.price = 0; t.revision++; t.nonce++;
-        credits[seller] += price - fee; credits[organizer] += fee;
+        purchases[id].push(Purchase(seller, msg.sender, price, fee));
+        heldAmount[id] += price;
+        delete claims[id];
         emit Purchased(id, seller, msg.sender, price, fee);
+        emit PaymentHeld(id, msg.sender, price);
     }
     /// @dev Domain includes chain ID and contract. Proof also binds owner, gate and nonce.
     function redeem(uint256 id, uint256 deadline, bytes calldata signature) external {
@@ -84,12 +105,58 @@ contract TicketSafe is EIP712, ReentrancyGuard {
         Ticket storage t = tickets[id];
         require(t.owner != address(0), "Unknown ticket");
         require(!t.used, "Ticket already used");
+        require(!t.voided, "Ticket refunded and void");
+        require(claims[id].status != ClaimStatus.Pending, "Refund review pending");
         require(t.price == 0, "Cancel listing before entry");
         require(block.timestamp <= deadline && deadline <= block.timestamp + 300, "Entry proof expired or too long");
         bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(ENTRY_TYPEHASH, id, t.owner, gate, t.nonce, deadline, deploymentId)));
         require(digest.recover(signature) == t.owner, "Invalid owner proof");
         t.used = true; t.nonce++; t.revision++;
+        _settle(id, false);
         emit Redeemed(id, t.owner, msg.sender);
+    }
+    /// @notice Filing a claim freezes this ticket; it does not prove a failed scan or pay a refund.
+    /// Reason codes: 1 entry refused, 2 event cancelled, 3 other. Never store personal evidence here.
+    function reportIssue(uint256 id, uint8 reason) external {
+        Ticket storage t = tickets[id];
+        require(t.owner == msg.sender, "Owner only");
+        require(!t.used && !t.voided && heldAmount[id] > 0, "No protected purchase");
+        require(t.price == 0, "Cancel listing before claim");
+        require(claims[id].status == ClaimStatus.None, "Claim already submitted");
+        require(reason >= 1 && reason <= 3, "Invalid claim reason");
+        claims[id] = Claim(ClaimStatus.Pending, reason);
+        t.nonce++; t.revision++;
+        emit IssueReported(id, msg.sender, reason);
+    }
+    /// @notice The organizer account stands in for trusted support in this local prototype.
+    /// Evidence review is external to this contract. The buyer cannot approve their own claim.
+    function resolveRefund(uint256 id, bool approved) external onlyOrganizer {
+        require(claims[id].status == ClaimStatus.Pending, "No pending claim");
+        Ticket storage t = tickets[id];
+        claims[id].status = approved ? ClaimStatus.Approved : ClaimStatus.Rejected;
+        t.nonce++; t.revision++;
+        if (approved) {
+            t.voided = true;
+            _settle(id, true);
+        }
+        emit RefundResolved(id, approved);
+    }
+    function purchaseCount(uint256 id) external view returns (uint256) { return purchases[id].length; }
+    function purchaseAt(uint256 id, uint256 index) external view returns (Purchase memory) { return purchases[id][index]; }
+    /// @dev At most MAX_PURCHASES iterations, credits only: no external calls during settlement.
+    function _settle(uint256 id, bool refund) private {
+        heldAmount[id] = 0;
+        for (uint256 i = 0; i < purchases[id].length; i++) {
+            Purchase storage p = purchases[id][i];
+            if (refund) {
+                credits[p.buyer] += p.amount;
+                emit BuyerRefunded(id, p.buyer, p.amount);
+            } else {
+                credits[p.seller] += p.amount - p.fee;
+                credits[organizer] += p.fee;
+                emit ProceedsReleased(id, p.seller, p.amount - p.fee, p.fee);
+            }
+        }
     }
     function withdraw() external nonReentrant {
         uint256 amount = credits[msg.sender];

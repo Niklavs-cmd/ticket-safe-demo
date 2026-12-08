@@ -119,10 +119,28 @@ export function createApp(ctx) {
           case "withdraw":
             tx = await c.withdraw();
             break;
+          case "reportIssue": {
+            const reasons = ["entry_refused", "event_cancelled", "other"];
+            const reason = reasons.indexOf(b.reason) + 1;
+            if (reason === 0) throw Error("Choose a supported claim reason");
+            tx = await c.reportIssue(integer(b.ticketId, "ticket"), reason);
+            break;
+          }
+          case "resolveRefund":
+            if (typeof b.approved !== "boolean")
+              throw Error("Refund decision must be true or false");
+            tx = await c.resolveRefund(
+              integer(b.ticketId, "ticket"),
+              b.approved,
+            );
+            break;
           case "proof": {
             const id = integer(b.ticketId, "ticket");
             const t = await c.tickets(id);
             if (t.owner !== ctx.addresses[b.role]) throw Error("Owner only");
+            if (t.voided) throw Error("Ticket refunded and void");
+            if ((await c.claims(id)).status === 1n)
+              throw Error("Refund review pending");
             if (t.used || t.price > 0n)
               throw Error("Ticket must be unused and unlisted");
             const proof = await signEntry(ctx, b.role, id);

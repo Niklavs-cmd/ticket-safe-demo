@@ -1,40 +1,60 @@
-# Business rationale and next steps
+# TicketSafe business model
 
-The project asks whether independent ticket marketplaces can rely on a common ownership record and common resale rules. The prototype focuses on the transaction boundary: the buyer receives an admission right in the same transaction that credits the seller's proceeds.
+TicketSafe is a fan-to-fan resale marketplace for people whose plans change and people who still want to attend. The product proposition is a clear purchase journey with held payments and a route to a reviewed refund if entry fails. Fans should see events, prices, tickets and support; the blockchain operates underneath that experience.
 
-## What changed from the proposal
+## Customer problem and proposed value
 
-The initial idea covered event issuance, primary purchase, transfers, resale and entry on an Ethereum test network. The MVP uses an isolated local EVM, organizer-issued fictional tickets, controlled resale and a gate simulator. This makes the complete technical flow reproducible without a venue partnership, external wallet or testnet service. Public deployment, fiat payment and paid primary issuance remain outside scope.
+A buyer can pay a stranger and still be refused entry. A seller can have a genuine spare ticket but struggle to reassure a buyer. The marketplace brings both parties into one transaction and explains when money is held, when a seller is paid, and how an entry problem is reviewed.
 
-“Validated” means issued by the recognized organizer contract. An uploaded PDF or copied barcode does not become authentic just because its hash is stored on a blockchain. Real external imports need issuer verification and cancellation or replacement of the original admission right to prevent parallel use.
+The prototype demonstrates these rules on fictional inventory. It does not label external tickets as authentic merely because they are recorded on a blockchain. Real admission and the truth of a refund claim remain operational questions.
 
-## Alternatives
+## How the proposed business works
 
-| Approach                                | Fit                                                    | Tradeoff                                                      |
-| --------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------- |
-| Official resale service with a database | One operator controls events, resale and gates         | Participants trust that operator's records and corrections    |
-| Named tickets with identity checks      | Attendee identity is the principal concern             | Privacy, transfer friction and recovery procedures            |
-| Shared ticket contract                  | Independent interfaces need a common verifiable record | Contract risk, fees, wallet operations and confirmation delay |
+1. A fan offers a transferable ticket under the marketplace's listing policy.
+2. The buyer checks the event, seat/admission information, total price and protection conditions before paying.
+3. The purchase amount is held. Ownership of the marketplace ticket moves to the buyer.
+4. If the buyer resells, the next payment is also held. Earlier sellers are not paid early.
+5. Confirmed admission releases each sale's seller proceeds and event share. A reviewed, approved claim instead returns each purchase amount to its buyer and invalidates the ticket.
 
-A blockchain is not necessary to enforce a price cap or single-use admission. Its possible business benefit is independent verification across organizations. This MVP runs one interface and one local node; a multi-marketplace deployment is a future validation exercise.
+Holding the complete purchase chain prevents an early seller from receiving proceeds before a later purchaser discovers a problem. It also delays seller liquidity and makes repeat buyers fund a new purchase while earlier payments remain held. Those tradeoffs need customer testing.
 
-## Course concepts applied
+The MVP retains a face-value price cap from the initial proposal. Its applicability to imported tickets depends on having a reliable face value; an unverified seller-entered number would not establish a meaningful cap.
 
-- **Programmed decisions:** ownership, price and used-status checks have explicit inputs and rules. Recovery, exceptions and disputes require organizational judgment.
-- **Rules, artifacts and practice:** a cap in the contract governs recorded payments. Side payments and wallet sales can still defeat the wider policy.
-- **Organizational flows:** the contract coordinates data and simulated financial settlement. The interface communicates results. Venue staff still govern physical admission.
-- **Transformation:** a shared contract could support integration across ticketing services. Business network redesign additionally requires agreements about valid issuers, responsibility and disputes.
-- **Network effects and switching costs:** organizers need access to fans and integrations; fans need useful events. A technical improvement alone does not establish adoption.
+## Revenue hypothesis
 
-## Future development and commercialization
+A disclosed service fee per completed resale is a candidate revenue model. Its amount, payer and refund treatment require validation. A later partner offering might charge for inventory, transfer or admission integrations.
 
-1. Validate the problem with a small organizer and compare against an ordinary resale database. Measure willingness to adopt, support costs and integration effort.
-2. Define refunds, cancellation funding, issuer onboarding, recovery and accountability. Add authentication and owner-approved wallet signing.
-3. Build a second independent marketplace interface, gate-issued challenges and a controlled public-testnet pilot. Measure confirmation times and admission failure rates under realistic network conditions.
-4. Commission security review and resolve dependency findings before handling real value. Assess privacy and applicable consumer/payment requirements with qualified specialists.
+The current contract's 0-10% event share belongs to the organizer account. It is an illustrative settlement policy, **not platform revenue** or a forecast. The prototype does not implement a separate TicketSafe service fee. Unit economics must account for payment processing, support work, disputed claims, customer acquisition and integration costs before pricing can be judged viable.
 
-Potential revenue models include organizer subscriptions or disclosed service fees. The demo's 5% organizer share is an illustrative event policy, not validated pricing or a platform revenue forecast. Adoption and unit economics remain hypotheses to test.
+## What makes the promise credible
 
-## Lessons
+| Requirement            | Prototype                                              | Needed for real customers                                                    |
+| ---------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Clear purchase terms   | Price cap, held payment and review outcome are visible | Complete fee, payout, cancellation and claim policies                        |
+| Transferable ticket    | Internal ticket has one current owner                  | External transfer/import arrangements and duplicate-barcode handling         |
+| Evidence of admission  | Authorized local gate accepts a signed pass            | Reliable venue evidence, or a defensible evidence and investigation process  |
+| Refund review          | Trusted support account approves or declines           | Trained staff, audit trail, appeals, fraud controls and service expectations |
+| Available refund funds | All purchase amounts remain held                       | Suitable payment arrangements, operational controls and treatment of costs   |
+| Payout completion      | Credits can be withdrawn after entry                   | Deadlines, no-show handling, cancellation handling and reconciliation        |
 
-Keep payment and ownership in one transaction. Design every ownership-changing path around the policy. State clearly what the contract can verify and what still depends on people and institutions.
+An invalid scan is not automatically proof of a dishonest seller. It could reflect a previously used ticket, a different gate, a timing error or an operational outage. Likewise, a buyer's report alone is not reliable proof of failed admission. Support decisions must address these possibilities without making honest customers wait indefinitely.
+
+## Where blockchain helps and where it does not
+
+The contract makes the recorded ownership, held funds and permitted settlement paths inspectable. Independent interfaces could use the same record instead of maintaining separate ownership databases. That is a possible integration advantage to test, not a result established by a single local application.
+
+A conventional marketplace database can implement the same product rules. It may be simpler when one operator controls checkout, support and settlement. Blockchain adds key management, transaction costs and contract risk; it does not establish that a real ticket is valid, that a person entered a venue, or that a support decision is fair.
+
+## Validation and launch sequence
+
+- Test the discovery, purchase, resale and claim journeys with potential buyers and sellers. Measure whether people understand held payments and whether the payout delay discourages sellers.
+- Establish a reliable way to import or transfer inventory and gather admission evidence. Test a narrow event/category before promising broad coverage.
+- Model support cost and dispute rates, then test transparent service-fee pricing against those costs.
+- Define event deadlines, automatic escalation, no-show handling, cancellation funding, appeals and seller accountability. The prototype currently has no automatic release deadline.
+- Add production identity, user-approved payments, durable records, monitoring and independent security review before a controlled real-customer pilot.
+
+## Relation to the original course proposal
+
+The original proposal concerned controlled resale, organizer shares and a common ownership record. The current product keeps the cap, ownership and single-use mechanics, while moving the customer proposition to protected checkout and reviewed refunds. It replaces the testing-workspace interface with a consumer marketplace and keeps simulation controls in a presenter area.
+
+This applies the course's distinction between programmed decisions and judgment: arithmetic, permissions and state changes can be coded; admission evidence, exceptions and dispute resolution still need institutional responsibility. Commercial viability depends on that operating model as well as the contract.

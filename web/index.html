@@ -5,66 +5,79 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="TicketSafe: a local blockchain ticket resale demo with test funds and single-use admission."
+      content="Find your next night out with TicketSafe. A ticket resale marketplace prototype with protected checkout and a clear refund review process."
     />
-    <title>TicketSafe — Local ticketing demo</title>
+    <meta name="theme-color" content="#f7f6f2" />
+    <title>TicketSafe — Your next night out</title>
     <link rel="icon" href="/favicon.svg" />
     <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
-    <div class="demo-bar">
-      <span class="demo-label">LOCAL SANDBOX</span> Fictional events. Test funds
-      only. <span>No wallet extension needed.</span>
-    </div>
     <header class="topbar">
-      <a class="brand" href="/" aria-label="TicketSafe home"
-        ><span class="brand-icon">t<span>✓</span></span
-        >TicketSafe<span class="brand-tag">LAB</span></a
-      >
-      <div class="top-actions">
-        <span id="chain-status" class="chain-status"
-          >Connecting to local chain…</span
-        ><button class="quiet" id="refresh">Refresh</button>
+      <div class="topbar-inner">
+        <a class="brand" href="/" aria-label="TicketSafe home"
+          ><span class="brand-icon" aria-hidden="true"
+            ><svg width="25" height="25" viewBox="0 0 25 25" fill="none">
+              <path
+                d="M4 5.5h17v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6v-4Z"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linejoin="round"
+              />
+              <path
+                d="m9 12.5 2.2 2.2 4.8-4.9"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              /></svg></span
+          >TicketSafe<span class="brand-dot">.</span></a
+        >
+        <nav class="main-nav" aria-label="Main navigation">
+          <button data-view="market" class="active">Explore</button
+          ><button data-view="sell">Sell tickets</button
+          ><button data-view="wallet">My tickets</button>
+        </nav>
+        <button
+          id="account-menu"
+          class="account-button"
+          aria-label="Choose preview account"
+        >
+          <span class="account-avatar" aria-hidden="true">●</span
+          ><span id="account-label">Bob</span
+          ><span aria-hidden="true" class="account-chevron">⌄</span>
+        </button>
       </div>
     </header>
-    <div class="app-shell">
-      <aside class="sidebar">
-        <p class="eyebrow">WORKSPACE</p>
-        <nav aria-label="Main navigation">
-          <button data-view="market" class="active">
-            <span>◈</span>Marketplace
+    <main id="content" class="main-content" tabindex="-1">
+      <div class="loading">
+        <span class="loading-dot" aria-hidden="true"></span>Finding your next
+        good night out…
+      </div>
+    </main>
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <a class="brand footer-brand" href="/"
+          >TicketSafe<span class="brand-dot">.</span></a
+        >
+        <p>Good plans deserve a second chance.</p>
+        <span class="footer-city">Made for fans.</span>
+      </div>
+      <div class="preview-strip">
+        <div class="preview-inner">
+          <span
+            ><span class="preview-dot" aria-hidden="true"></span>Product preview
+            · simulated payments · fictional events</span
+          ><button id="presenter-tools" class="quiet">
+            Presenter tools <span aria-hidden="true">↗</span>
           </button>
-          <button data-view="wallet"><span>▣</span>My tickets</button>
-          <button data-view="organizer"><span>⌘</span>Organizer studio</button>
-          <button data-view="gate"><span>⌗</span>Gate simulator</button>
-          <button data-view="ledger"><span>≋</span>Transaction ledger</button>
-          <button data-view="design"><span>◇</span>How it works</button>
-        </nav>
-        <div class="persona-panel">
-          <label for="persona">Demo account</label>
-          <select id="persona">
-            <option value="bob">Bob · buyer</option>
-            <option value="alice">Alice · seller</option>
-            <option value="charlie">Charlie · second buyer</option>
-            <option value="organizer">Organizer · issuer</option>
-            <option value="gate">Gate · admission</option>
-          </select>
-          <p>
-            Switch roles to explore the full journey. These accounts have no
-            real value.
-          </p>
-          <div id="account-summary"></div>
         </div>
-        <div class="sidebar-footer">Group 9<br />Blockchain for business</div>
-      </aside>
-      <main id="content" tabindex="-1">
-        <div class="loading">Preparing your local ticket exchange…</div>
-      </main>
-    </div>
+      </div>
+    </footer>
     <div id="toast" role="status" aria-live="polite" hidden></div>
-    <dialog id="modal">
+    <dialog id="modal" aria-label="TicketSafe dialog">
       <div id="modal-content"></div>
       <button id="close-modal" class="modal-close" aria-label="Close dialog">
         ×

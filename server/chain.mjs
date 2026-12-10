@@ -6,11 +6,14 @@ import solc from "solc";
 import { network } from "hardhat";
 import {
   BrowserProvider,
+  Contract,
   ContractFactory,
+  HDNodeWallet,
   formatUnits,
   parseEther,
   parseUnits,
 } from "ethers";
+import { sampleEventsFor, validateEventMetadata } from "./catalog.mjs";
 
 export const ROOT = fileURLToPath(new URL("../", import.meta.url));
 export const UNIT = 10n ** 15n; // 1 DEMO credit = 0.001 local test ETH, never fiat.
@@ -72,8 +75,11 @@ export function compile() {
   return compiled;
 }
 
-export async function createChain() {
-  const connection = await network.create("default");
+export async function createChain({ initialDate } = {}) {
+  const connection = await network.create({
+    network: "default",
+    ...(initialDate ? { override: { initialDate } } : {}),
+  });
   const provider = new BrowserProvider(connection.provider, undefined, {
     cacheTimeout: -1,
   });
@@ -97,11 +103,45 @@ export async function createChain() {
     roles,
     contract: null,
     startBlock: 0,
+    catalog: {},
+    fanIds: [],
   };
   ctx.close = async () => {
     provider.destroy();
     await connection.close();
   };
+  return ctx;
+}
+
+export async function createFan(ctx, id, { fund = true } = {}) {
+  if (!Number.isSafeInteger(id) || id < 1 || id > 2147482647)
+    throw Error("Invalid customer ID");
+  const role = `user_${id}`;
+  if (ctx.signers[role]) return role;
+  // Public development mnemonic: these wallets are for local test funds only.
+  const signer = HDNodeWallet.fromPhrase(
+    "test test test test test test test test test test test junk",
+    undefined,
+    `m/44'/60'/0'/0/${1000 + id}`,
+  ).connect(ctx.provider);
+  const address = await signer.getAddress();
+  if (fund)
+    await (await ctx.signers.organizer.sendTransaction({
+      to: address, value: parseEther("10"),
+    })).wait();
+  ctx.signers[role] = signer;
+  ctx.addresses[role] = address;
+  ctx.roles.push(role);
+  ctx.fanIds.push(id);
+  return role;
+}
+
+export function attachContract(ctx, { address, startBlock, deploymentId, catalog }) {
+  ctx.contract = new Contract(address, compile().abi, ctx.signers.organizer);
+  ctx.address = address;
+  ctx.startBlock = startBlock;
+  ctx.deploymentId = deploymentId;
+  ctx.catalog = catalog;
   return ctx;
 }
 
@@ -117,21 +157,16 @@ export async function deploy(ctx, seed = true) {
   ctx.startBlock = receipt.blockNumber;
   ctx.address = await ctx.contract.getAddress();
   ctx.deploymentId = instance;
+  ctx.catalog = {};
   if (seed) {
-    await (
-      await ctx.contract.createEvent("Riga Afterglow", units("100"), 500, 60)
-    ).wait();
-    await (
-      await ctx.contract.createEvent("Baltic Sound Lab", units("60"), 500, 40)
-    ).wait();
-    await (
-      await ctx.contract.createEvent(
-        "Future Culture Forum",
-        units("40"),
-        250,
-        30,
-      )
-    ).wait();
+    const now = Math.max((await ctx.provider.getBlock("latest")).timestamp, Math.floor(Date.now() / 1000));
+    for (const [index, event] of sampleEventsFor(now).entries()) {
+      await (await ctx.contract.createEvent(
+        event.name, units(event.faceValue), event.feeBps, event.capacity,
+        event.startsAt, event.endsAt,
+      )).wait();
+      ctx.catalog[index + 1] = validateEventMetadata(event);
+    }
     for (const [event, role] of [
       [1, "alice"],
       [1, "alice"],
@@ -156,14 +191,15 @@ export async function deploy(ctx, seed = true) {
 export async function signEntry(ctx, role, id, overrides = {}) {
   const t = await ctx.contract.tickets(id);
   const latest = await ctx.provider.getBlock("latest");
+  const event = await ctx.contract.events(t.eventId);
+  const now = Math.max(latest.timestamp, Math.floor(Date.now() / 1000));
+  if (now >= Number(event.endsAt)) throw Error("Event has ended");
   const value = {
     ticketId: BigInt(id),
     owner: t.owner,
     gate: ctx.addresses.gate,
     nonce: t.nonce,
-    deadline: BigInt(
-      Math.max(latest.timestamp, Math.floor(Date.now() / 1000)) + 180,
-    ),
+    deadline: BigInt(Math.min(now + 180, Number(event.endsAt))),
     deploymentId: ctx.deploymentId,
     ...overrides,
   };
@@ -188,6 +224,8 @@ export async function signEntry(ctx, role, id, overrides = {}) {
 }
 
 export async function snapshot(ctx) {
+  const latestBlock = await ctx.provider.getBlock("latest");
+  const now = Math.max(latestBlock.timestamp, Math.floor(Date.now() / 1000));
   const roleFor = (address) =>
     ctx.roles.find((r) => ctx.addresses[r] === address) ?? "external";
   const count = Number(await ctx.contract.ticketCount());
@@ -195,13 +233,19 @@ export async function snapshot(ctx) {
   const events = await Promise.all(
     Array.from({ length: eventCount }, async (_, i) => {
       const e = await ctx.contract.events(i + 1);
+      const details = ctx.catalog[i + 1];
+      if (!details) throw Error(`Event ${i + 1} is missing catalog details`);
       return {
+        ...details,
         id: i + 1,
         name: e.name,
         faceValue: displayUnits(e.faceValue),
         feePercent: Number(e.feeBps) / 100,
         capacity: Number(e.capacity),
         issued: Number(e.issued),
+        startsAt: Number(e.startsAt),
+        endsAt: Number(e.endsAt),
+        claimDeadline: Number(e.endsAt) + 86400,
       };
     }),
   );
@@ -212,7 +256,7 @@ export async function snapshot(ctx) {
       const purchaseCount = Number(await ctx.contract.purchaseCount(i + 1));
       const purchaseStatus = t.voided
         ? "refunded"
-        : t.used
+        : t.settled
           ? "released"
           : "held";
       const purchases = await Promise.all(
@@ -241,13 +285,18 @@ export async function snapshot(ctx) {
         nonce: Number(t.nonce),
         used: t.used,
         voided: t.voided,
+        settled: t.settled,
+        settlementReason: t.voided ? "refund" : t.used ? "admission" : t.settled ? "event_ended" : null,
+        eventEnd: events[Number(t.eventId) - 1].endsAt,
+        claimDeadline: events[Number(t.eventId) - 1].claimDeadline,
+        provenance: t.sellerSubmitted ? "seller_submitted" : "sample_issued",
         claimStatus,
         claimReason: [null, "entry_refused", "event_cancelled", "other"][
           Number(claim.reason)
         ],
         protectionStatus: t.voided
           ? "refunded"
-          : t.used
+          : t.settled
             ? "released"
             : claimStatus === "pending"
               ? "under_review"
@@ -306,6 +355,7 @@ export async function snapshot(ctx) {
     }));
   return {
     chainId: 31337,
+    now,
     block: await ctx.provider.getBlockNumber(),
     contract: ctx.address,
     deploymentId: ctx.deploymentId,

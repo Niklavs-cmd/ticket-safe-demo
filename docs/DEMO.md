@@ -1,71 +1,77 @@
-# Demonstrating the TicketSafe product
+# Product walkthrough
 
-## Prepare a fresh preview
+## Prepare
 
-1. Install dependencies with `npm ci` while internet is available. Node.js 24 LTS is recommended.
-2. Run `npm run check` and `npm test`.
-3. Run `npm run demo`, open its printed URL and keep the terminal running.
-4. Begin with a fresh process, or open **Presenter tools** in the footer and use **Reset preview**. Choose Bob from the account menu.
+Run `npm ci`, `npm run check`, `npm test` and `npm run demo`. Open the printed local URL. First startup supplies administrator credentials in the terminal. The application uses fictional events and simulated payments; use invented account details and ticket references.
 
-The main screens are a customer marketplace. Account switching, admission, refund review, event setup and the ledger are simulation controls for the presenter. Prices use sample euros; all payments and refunds are local test funds. No camera, wallet extension, payment account or real venue is needed.
+Create three customer accounts named Mara, Leo and Nora, each with a different email address and a password of at least ten characters. Sign out and sign in to change customers, or use separate browser profiles. The administrator also has a personal customer wallet; administrative permissions do not allow switching into another customer's identity.
 
-## Product story: purchase, resale and entry
+Initial listings come from seeded test wallets. They are useful for a quick purchase, but the complete resale example below starts with a registered seller so every customer's payout can be collected through their own account.
 
-Aim to spend most of the demonstration in the customer interface. Open the presenter area only to simulate an external gate or show technical evidence.
+**Admin panel → Test controls → Reset test data** starts another scenario while preserving registered accounts and test-wallet balances. It replaces tickets, claims and contract credits. Restarting the process instead recovers the current scenario.
 
-| Step           | Action                                                                                                             | Point to show                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| Discover       | Browse Explore and open Riga Afterglow                                                                             | Fans start with the event and available tickets                                   |
-| Buy            | As Bob, choose ticket #1 at 80, then **Buy ticket** and **Confirm preview purchase**                               | Bob receives the ticket; 80 is held, not paid out                                 |
-| Resell         | Open **Sell tickets**, choose #1, set 90, acknowledge the conditions, **Review listing**, then **Publish listing** | Guided resale remains below the original 100 face-value cap                       |
-| Buy the resale | Choose Charlie from the account menu and purchase #1 for 90                                                        | Ownership changes again; both payments, 170 in total, remain held                 |
-| Enter          | Charlie's **My tickets** → **Show entry pass** → **Try admission preview** → **Check ticket & admit**              | The authorized gate admits the current holder and releases the held sale proceeds |
-| Prevent reuse  | Submit the same pass again                                                                                         | **Ticket already used** is the expected rejection                                 |
-| Inspect        | **Presenter tools** → **Technical evidence**                                                                       | Real local contract events, block numbers and transaction hashes                  |
+## Register and list
 
-After admission, the credits are **76 for Alice**, **85.5 for Bob** and **8.5 for the organizer**. The account's **Collect balance** action withdraws an available credit; simulated gas makes the wallet balance change slightly smaller. This is separate from the held balance visible before admission.
+1. Sign in as Mara and open **Sell tickets → Add ticket**.
+2. Select Riga Afterglow and enter an invented reference such as `TICKET-RIGA-2048`. Complete the required confirmation and add the ticket.
+3. Note its ticket ID so you can distinguish it from the other listings. Set the asking price to **80**, choose **Review listing**, then **Publish listing**.
+4. Sign in as Leo. Open the same event, locate Mara's ticket ID and choose **Buy ticket**. Review the price and payment-hold terms, then confirm.
+5. Find the purchased ticket in Leo's My tickets. Mara's proceeds remain held.
 
-Suggested narration: “You buy a ticket from another fan. We hold the payment while the ticket is being traded. Successful entry releases the proceeds. If entry fails, there is a review process and the funds are still available for an approved refund.”
+The event's face value is 100 and its organizer share is 5%. Reusing the same reference for this event fails; case, spaces and hyphens do not make a reference different. The ticket retains seller-submitted provenance after resale. This checks local uniqueness, not validation by an external ticket provider.
 
-## Product story: an entry problem and refund
+## Resale and admission
 
-Use a new preview so the ticket has not already been admitted.
+Continue with the ticket Leo bought:
 
-1. As Bob, buy Riga Afterglow #1 for 80.
-2. Open **My tickets** and **Problem at entrance?** Choose a reason, then **Submit claim for review**.
-3. Show that this is a pending claim, not an instant refund. Listing and admission are blocked during review.
-4. Open **Presenter tools → Refund review**. Use **Review refund approval**, inspect the affected purchase, then **Confirm support decision**.
-5. Return to Bob's My tickets. The ticket is invalidated and the full 80 is available as a refund credit. Use **Collect balance** to withdraw it.
+| Step | Action | Expected result |
+| --- | --- | --- |
+| Resell | As Leo, publish that ticket for 90 | Price remains below face value 100 |
+| Buy again | Sign in as Nora and purchase that listing | Nora owns it; all 170 remains held |
+| Generate a pass | Open Nora's My tickets and copy the entry pass | A short-lived pass for the current holder |
+| Admit | Sign in as administrator, open Admin panel → Admission and paste the pass | One admission; held proceeds become credits |
+| Check reuse | Submit the same pass again | Already used; no second payout |
+| Collect | Sign in as Mara, then Leo, and collect their available balances | Each customer's credit withdraws once |
 
-For an optional multi-sale example, perform the 80-then-90 resale before Charlie reports the problem. Approval credits Bob 80 and Charlie 90, with no seller payout or event fee. This demonstrates that the original seller cannot escape the protection process by receiving funds early.
+Admission credits **Mara 76**, **Leo 85.5** and the **organizer 8.5**. The organizer's credit belongs to the separate contract authority, not the administrator's personal customer wallet. Local gas slightly reduces a wallet's net balance change.
 
-Explain the review honestly: “We are simulating the support decision here. A real marketplace needs reliable venue evidence and a fair investigation process. The buyer's report alone cannot prove that admission failed.” A declined claim restores entry and resale, but the holder must generate a new pass.
+Use separate customer and administrator browser profiles to avoid losing time between copying and checking the pass. A pass lasts at most three minutes; generate a fresh one if needed. Customers cannot admit themselves. Early admission is allowed in this test environment.
 
-Do not treat the deliberate **Ticket already used** result after a successful admission as evidence for a new refund. A paid, unused ticket and a reviewable claim are required.
+## Claim and refund
 
-## Further reviewer questions
+Use a new ticket or reset the scenario before this check; an admitted ticket cannot receive an entry-failure refund.
 
-| Scenario                                 | Expected behavior                                         |
-| ---------------------------------------- | --------------------------------------------------------- |
-| Price above face value                   | Form validation and the contract reject it                |
-| Another buyer purchases an old listing   | The revision check prevents stale checkout                |
-| Previous owner presents an old pass      | Current owner/nonce validation rejects it                 |
-| Pending claim attempts resale or entry   | Both are blocked                                          |
-| Fan attempts to approve their own refund | Reviewer authorization rejects it                         |
-| Repeated approval or repeated admission  | No second payout/refund/admission                         |
-| More than 20 purchases of one ticket     | The purchase-chain limit rejects further resale purchases |
-| Unrelated ticket has a pending claim     | Its funds and state do not affect another ticket          |
-| Gate and claim transactions compete      | Only a valid ordered state transition can succeed         |
+1. As Mara, add and list a ticket for 80. As Leo, buy it.
+2. In Leo's My tickets, choose **Problem at the entrance?**, select a reason and submit the claim.
+3. Verify that payment stays held while entry and resale pause.
+4. Sign in as administrator, open **Admin panel → Refund review**, review approval and confirm the decision.
+5. Sign back in as Leo. The ticket is void and the full 80 is available as a credit. Collect it once.
 
-## Recovery during a presentation
+A report does not automatically authorize a refund. The administrator makes the review decision; no venue evidence is collected automatically. Decline a claim in a separate scenario to check that the ticket becomes usable before event end, with a new pass.
 
-- **Cannot connect:** keep the server terminal open and use the exact printed URL.
-- **Port busy:** choose another port using the README instructions.
-- **Pass expired:** generate a fresh pass immediately before admission. Passes normally last three minutes.
-- **Ticket listed:** cancel its listing before generating a pass or reporting an issue.
-- **Claim declined:** generate a new pass; the older proof was invalidated.
-- **Ticket used or refunded:** reset for another run. Those outcomes are terminal for that ticket.
-- **No seller funds to collect:** before admission, the proceeds are intentionally held.
-- **Restart/reset:** sample state is restored and old passes become invalid. Do not mix screenshots or passes from separate runs.
+For a multi-sale refund, complete the 80-then-90 resale before Nora claims. Approval credits **Leo 80** and **Nora 90**, with no seller proceeds or organizer fee.
 
-The 38 automated tests check contract and HTTP behavior, including escrow accounting and disputed admission. They are functional checks, not a production audit or a real-venue trial. Real device, accessibility and production load testing remain future work.
+## No-show payout and pending review
+
+Buy an unused ticket, then sign in as administrator and expand **Test controls**. Choose **Advance past deadline** for that event. This moves the shared clock beyond event end plus 24 hours and checks due payouts. The ticket should report that the event ended and payout was released, without claiming attendance. Entry and resale are unavailable.
+
+Repeat with a pending claim before advancing. Funds must remain held. Approval refunds the buyer; decline after the deadline allows payout. An open claim always requires a support decision.
+
+Clock advancement affects every event. Reset seeds future event dates so another scenario remains usable.
+
+## Event administration
+
+Under **Admin panel → Events & tickets**, use **Create event** to enter the name, schedule, venue, category, description, face value, share and capacity. The event appears in the customer catalog with those details. **Issue ticket** assigns inventory to an existing customer; customers can also add their own tickets through Sell tickets.
+
+Administrative actions use the signed-in administrator's permissions. Ordinary customers cannot access event management, admission, refund decisions or test controls.
+
+## Restart and failure recovery
+
+- Buy or list a ticket, stop with `Ctrl+C`, and restart. Ownership, purchases, claims, event details and transaction history should remain.
+- Restart during a pending claim. It should remain pending, with payment held.
+- If a response is interrupted, use the browser's recovery action. It resends the same request ID and retrieves the result without repeating payment.
+- A stale listing should show an error and refresh availability. Review the current ticket instead of retrying an old price.
+- If the data directory is open elsewhere, stop the other process or choose another `TICKETSAFE_DATA_DIR`.
+- Corrupt or incompatible activity stops startup and remains preserved. Keep that directory for investigation; a separate directory starts an independent installation.
+
+For keyboard checks, use Tab and Shift+Tab through navigation, forms and dialogs; verify visible focus and readable validation. Check the same journeys at a narrow viewport. Contract and HTTP tests cannot replace interface checks.

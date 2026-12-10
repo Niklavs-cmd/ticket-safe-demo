@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Find your next night out with TicketSafe. A ticket resale marketplace prototype with protected checkout and a clear refund review process."
+      content="Find your next night out with TicketSafe. A ticket resale marketplace with protected checkout and a clear refund review process."
     />
     <meta name="theme-color" content="#f7f6f2" />
     <title>TicketSafe — Your next night out</title>
@@ -40,17 +40,14 @@
           ><button data-view="sell">Sell tickets</button
           ><button data-view="wallet">My tickets</button>
         </nav>
-        <button
-          id="account-menu"
-          class="account-button"
-          aria-label="Choose preview account"
-        >
+        <button id="account-menu" class="account-button" aria-label="Sign in">
           <span class="account-avatar" aria-hidden="true">●</span
-          ><span id="account-label">Bob</span
+          ><span id="account-label">Sign in</span
           ><span aria-hidden="true" class="account-chevron">⌄</span>
         </button>
       </div>
     </header>
+    <div id="request-status" class="request-status" hidden></div>
     <main id="content" class="main-content" tabindex="-1">
       <div class="loading">
         <span class="loading-dot" aria-hidden="true"></span>Finding your next
@@ -65,13 +62,13 @@
         <p>Good plans deserve a second chance.</p>
         <span class="footer-city">Made for fans.</span>
       </div>
-      <div class="preview-strip">
-        <div class="preview-inner">
+      <div class="environment-strip">
+        <div class="environment-inner">
           <span
-            ><span class="preview-dot" aria-hidden="true"></span>Product preview
-            · simulated payments · fictional events</span
-          ><button id="presenter-tools" class="quiet">
-            Presenter tools <span aria-hidden="true">↗</span>
+            ><span class="environment-dot" aria-hidden="true"></span>Test
+            environment · No real payments</span
+          ><button id="presenter-tools" class="quiet" hidden>
+            Admin panel
           </button>
         </div>
       </div>

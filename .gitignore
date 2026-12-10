@@ -6,6 +6,12 @@ coverage/
 .env.*
 !.env.example
 *.log
+*.pem
+*.key
+.local-data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 .DS_Store
 Thumbs.db
 # Presentation assets and build sources must stay outside this repository.

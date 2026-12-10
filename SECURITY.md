@@ -1,51 +1,52 @@
 # Security and product scope
 
-TicketSafe is a local product prototype with fictional events and test funds. It has not received an independent security audit. Never deposit real funds or connect real wallets. The customer-facing design does not make the demo accounts, reviewer controls or server suitable for public operation.
+TicketSafe is a local prototype with fictional events and test funds. It has not received an independent security audit. It must not receive real funds, real barcodes, payment credentials or confidential complaint evidence. Local registration and administrator permissions do not make it ready for public hosting.
 
-## Enforced protections
+## Implemented protections
 
-- Issuer, owner, gate and refund-reviewer authorization in the contract.
-- Immutable event policy, bounded issuance and one current owner.
-- Exact payment, current listing revision and atomic ownership/held-payment changes.
-- Held funds for every purchase until admission or approved refund; no early seller withdrawal.
-- Pending claims block listing, proof generation and admission.
-- Gate admission releases each held purchase once; approved review refunds each buyer once and voids the ticket.
-- A 20-purchase cap bounds settlement/refund loops.
-- No unrestricted token transfer or approval bypass.
-- Pull-payment credits with OpenZeppelin reentrancy protection.
-- Typed entry signatures bound to current owner, gate, nonce, chain, contract and random demo instance.
-- Unused/unlisted/non-void checks, short proof expiry and one successful redemption.
-- Loopback HTTP binding, Host/Origin checks, explicit mutation header, input limits, response CSP and no exposed RPC port.
+- Passwords are salted and hashed with scrypt. Session tokens are random, stored as hashes and expire after eight hours. Cookies are HttpOnly and SameSite=Strict; logout invalidates the session.
+- HTTP derives customer identity from the session for every account, including administrators. Administrator permissions protect event setup, admission, review, clock advancement and reset. No account can select a different customer's identity for purchases or listings.
+- Local registration/sign-in limits and bounded concurrent password hashing constrain repeated requests. Account data stays separate from the chain journal.
+- Loopback binding, Host/Origin checks, a custom mutation header, content-type validation, body size/time limits and a restrictive content security policy constrain local requests. No general JSON-RPC endpoint is exposed.
+- The contract enforces holder, issuer, gate and reviewer permissions, capacity, price caps, exact payment, listing revision and single-use admission.
+- Submission references are normalized and hashed. Duplicate hashes for an event are rejected. Only the hash and provenance enter contract activity.
+- Every purchase remains held until one settlement outcome. Pending claims block payout, resale and entry. Deadline payout is separate from attendance.
+- Settlement work is bounded to 20 purchases. Withdrawals use checks before external calls and OpenZeppelin reentrancy protection.
+- Passes bind holder, gate, nonce, chain, contract, deployment and a short expiry. Reset invalidates old deployments.
+- A durable journal supports restart and request deduplication. Failed saves roll back local changes; checksums/runtime validation reject damaged or incompatible activity. An operating-system-backed lock excludes concurrent writers.
 
-The 38 contract and HTTP tests include permission failures, payment conservation, full-chain refunds, conflicting transactions and isolation between tickets. They check declared behavior; they cannot establish all possible security properties.
+These are tested controls, not proof of complete security.
 
-## Operational trust and remaining risks
+## Trust and remaining limits
 
-| Risk                                                  | Current boundary and needed work                                                                                                                                    |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anyone can select a preview account or presenter role | Intentional local simulation. Real operation needs authentication, separate permissions and user-approved payments.                                                 |
-| Invalid external ticket                               | Sample inventory is issued within this contract. No uploaded PDF validation, external barcode replacement or real venue integration exists.                         |
-| False or dishonest refund decision                    | A trusted reviewer resolves a claim. The contract does not establish whether entry actually failed. Evidence, investigation, appeals and accountability are needed. |
-| Funds remain held                                     | No event-end timeout, automatic escalation, no-show payout or automatic refund deadline exists. Without admission or approved review, funds remain in the contract. |
-| Claim delays all sellers in a resale chain            | Every purchase remains held until the final outcome. Review service expectations and the seller-liquidity tradeoff need validation.                                 |
-| Copied pass wins first use                            | Single-use checking does not prove physical identity. Add secure gate challenges, transport and admission procedures.                                               |
-| Compromised organizer/reviewer or gate                | Fixed authorities in MVP. Role separation, governance, revocation and key rotation need design.                                                                     |
-| Lost key or payment-provider reversal                 | Recovery and real payment reconciliation are absent. Test credits are not bank or payment-processor balances.                                                       |
-| Side payments, wallet sales and bots                  | Cannot be prevented by this contract alone.                                                                                                                         |
-| Network outage and admission queues                   | No offline fallback. Local timing does not measure public-chain performance.                                                                                        |
-| Privacy                                               | Wallet histories can reveal associations. The prototype stores coded claim reasons, not personal evidence; a real service needs a separate evidence/privacy design. |
-| Persistence and scale                                 | In-memory chain; restart discards state. The adapter is intended for small demonstrations, not a public indexed marketplace.                                        |
+| Area | Current limit |
+| --- | --- |
+| Test wallets | Server-controlled deterministic wallets use public development material. Never reuse them with real assets. |
+| Administrator | Operates admission and review; customer purchases and listings still use the administrator's own wallet. The organizer is also the reviewer. |
+| External inventory | References are not verified with a provider. Hash uniqueness does not establish authenticity or prevent guessing a short reference. |
+| Admission | A copied pass can win first use. There is no physical identity check, gate challenge, real venue or offline fallback. |
+| Support | Evidence intake, appeals, review deadlines and escalation are absent. An open claim can hold payment indefinitely. |
+| Scheduling | The application submits payout transactions. If stopped, settlement waits for restart; the contract does not run a timer itself. |
+| Accounts | No email verification, password recovery, multi-factor authentication or public abuse controls. Local rate limits reset with the process. |
+| Transport | HTTP is restricted to loopback. Cookies are not configured for a public HTTPS deployment. |
+| Privacy | Names/emails are in the local database; wallet relationships remain visible to the operator. Reference hashing is not a privacy guarantee. |
+| Storage | The journal has a 16 MiB limit and replays transactions. No production migration, reconciliation or capacity-management system exists. |
+| Test controls | Collapsed administrator controls can advance time or reset the active scenario. Reset replaces tickets, claims and contract credits while preserving accounts and test-wallet balances. |
 
-A buyer may report only once in an ownership period. A rejected claim can be followed by entry or resale, and a subsequent purchase opens a new claim period. This is a bounded prototype rule, not a complete customer-appeal policy. A real support system must define how new evidence and disputed decisions are handled.
+The initial administrator password comes from an environment variable or is printed once. Do not share that terminal output. Bootstrap variables do not change an existing password. Keep the data directory private and stop the app before copying it for backup.
 
-## Dependency audit, December 8, 2026
+A holder may file only one claim during an ownership period. Rejection does not permit another claim from that holder; a subsequent purchase opens a new claim period. This bounded local rule is not a full customer-appeal policy.
 
-`npm audit` reports **3 high-severity entries**: Zod 3.25.76 and its dependency paths through `@nomicfoundation/hardhat-zod-utils` and Hardhat. These entries refer to the same underlying [Zod collection-validation denial-of-service advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Hardhat 3.24.0 requires Zod 3, while the advisory identifies a fix in Zod 4.6.6. Forcing a major-version replacement would violate Hardhat's declared dependency contract.
+## Dependency audit, December 10, 2026
 
-This demo does not accept user-supplied Hardhat configuration and does not expose a JSON-RPC listener. Application request bodies are bounded, and the HTTP API passes fixed action names and validated arguments. This narrows exposure but does not erase the advisory. Recheck upstream fixes before broader deployment. The GitHub CI dependency-audit step reports this finding as informational; compilation and functional tests remain required.
+`npm audit` reports **three high-severity entries** through Zod 3.25.76, `@nomicfoundation/hardhat-zod-utils` and Hardhat. They concern the same underlying [Zod collection-validation denial-of-service advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Hardhat 3.24.0 requires Zod 3; the advisory's fixed version is Zod 4.6.6. A forced major replacement would violate the declared dependency contract.
 
-Pinned compatible overrides use `ws` 8.23.1 and `tmp` 0.2.7 to address the other findings encountered during setup. Do not run `npm audit fix --force` blindly: suggested changes can downgrade major application dependencies and break the project.
+The application uses fixed local Hardhat configuration and exposes no JSON-RPC listener or user-controlled Hardhat configuration. HTTP inputs are bounded and mapped to named commands. This limits the relevant exposure without removing the finding. Recheck upstream fixes before broader deployment.
 
-## Reporting a prototype bug
+Compatible overrides pin `ws` 8.23.1 and `tmp` 0.2.7. Installation scripts are disabled in `.npmrc`; compilation and the application use the installed packages directly. Do not run `npm audit fix --force` without reviewing dependency changes and rerunning required checks.
 
-Open a repository issue with the reproducible action sequence and error text. Do not include real wallet keys, passwords, admission credentials, complaint evidence or personal data.
+CI treats audit reporting as informational. Syntax, compilation and functional tests remain required on Windows and Linux.
+
+## Reporting a bug
+
+Open a repository issue with the action sequence and error text. Exclude passwords, session cookies, administrator startup output, account databases, real wallet keys, barcodes and personal complaint evidence. Reproduce with invented sample data.

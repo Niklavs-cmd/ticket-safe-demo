@@ -1,98 +1,85 @@
 # Architecture and protection rules
 
-## Trust boundary
+TicketSafe combines a customer marketplace, local account authentication and an administrator panel with a real local EVM. The Node.js application owns the test signers; customers do not connect wallets or approve external payments. This trust model is suitable for the local prototype only.
 
-The customer interface offers event discovery, checkout, resale, My tickets and entry-problem reporting. Presenter tools expose the simulated gate, refund reviewer, event setup and technical evidence. Neither a customer-looking account menu nor the separated presenter screen provides authentication: the local server controls every pre-funded demo signer.
+## Execution and storage
 
-The browser sends a named action and role to a loopback-only Node.js adapter. The adapter submits transactions through ethers. Solidity enforces issuer, holder, reviewer and gate permissions. The reviewer uses the same fixed address as the organizer in this MVP. A real service needs separate operational roles, user consent and key management.
+~~~mermaid
+flowchart LR
+    Browser[Customer and admin interface] --> HTTP[HTTP authorization]
+    HTTP --> Accounts[Account and session database]
+    HTTP --> Application[Serialized application module]
+    Application --> Commands[Validated commands]
+    Commands --> EVM[Local EVM contract]
+    Application --> Journal[Durable transaction journal]
+    EVM --> State[Complete marketplace snapshot]
+    State --> Browser
+~~~
 
-Hardhat executes actual EVM bytecode and returns receipts, logs, block numbers and gas charges. A single development node does not demonstrate distributed consensus, public-network finality or realistic admission throughput.
+| Module | Responsibility |
+| --- | --- |
+| `server/auth.mjs` | Accounts, password hashing, sessions and local rate limits |
+| `server/http.mjs` | Bounded local requests, session authorization, private state filtering and static files |
+| `server/application.mjs` | Ordered commands, durable completion, retries, rollback, recovery and due payouts |
+| `server/journal.mjs` | Checksummed atomic file replacement and exclusive process ownership |
+| `server/commands.mjs` | Validated named contract actions |
+| `server/catalog.mjs` | Complete event metadata, sample schedules and reference normalization |
+| `server/chain.mjs` | Compilation, network, test wallets, deployment, signatures and snapshots |
+| `contracts/TicketSafe.sol` | Ownership, capacity, price caps, claims, settlement and admission invariants |
+| `web/api.js` and `web/model.js` | Pending-request recovery and permitted customer actions |
+| `web/app.js` and `web/presenter.js` | Customer journeys and administrator controls |
 
-The HTTP adapter allows a fixed action set, checks Host and Origin, requires JSON and a custom mutation header, bounds request size and serializes state reads, transactions and reset. It exposes no general JSON-RPC endpoint. Contract tests also exercise competing transactions directly, bypassing that HTTP queue.
+State reads, commands, reset and due settlement share one queue. Request parsing and password hashing happen outside it, so a slow request body does not freeze unrelated application work.
 
-## Stored data
+Each mutation checkpoints the EVM, executes the command, checks due payouts and persists new blocks and deployment metadata before acknowledgement. Save failures roll back chain and metadata changes. The journal retains signed transactions, timestamps, transaction hashes, receipt status and completed request IDs. Recovery replays transactions and checks their results before reattaching the saved contract. Contract/toolchain incompatibility and damaged records stop recovery rather than replacing data.
 
-| Object     | Relevant data                                                                                    |
-| ---------- | ------------------------------------------------------------------------------------------------ |
-| Event      | Name, face value in wei, organizer fee basis points, capacity and issued count                   |
-| Ticket     | Event, owner, listing price/revision, admission nonce, used/voided status and claim state        |
-| Purchase   | Seller, buyer, paid amount and calculated fee; the API derives settlement status from the ticket |
-| Credit     | Withdrawable amount belonging to a recipient                                                     |
-| Deployment | Fixed organizer/reviewer and gate addresses, random deployment identifier                        |
+The journal has a 16 MiB limit. It is not a public-marketplace database or index. SQLite holds the process lock; a separate SQLite database stores accounts and sessions. Back up the entire data directory with the application stopped.
 
-Each ticket retains its purchase chain, up to 20 purchases. The snapshot reports `protectionStatus` as `not_purchased`, `held`, `under_review`, `released` or `refunded`; `claimStatus` is `none`, `pending`, `rejected` or `approved`. Accounts expose held purchase/sale amounts separately from withdrawable credits.
+## Identity and privacy
 
-Claim reasons are bounded codes: entry refused, event cancelled or other. No personal evidence, free-text complaint, email or identity document is stored on-chain. Wallet histories remain visible; absence of names does not imply anonymity.
+Registration creates a local account and deterministic test wallet, funded through a recorded organizer transfer. Passwords are salted and hashed with scrypt. Session cookies are HttpOnly and SameSite=Strict; the database stores token hashes. Sessions expire after eight hours. Names and emails stay outside contract activity, in the account database and the signed-in user's session response.
 
-## Ticket and claim transitions
+HTTP derives a customer's role from the session and rejects a conflicting supplied role. Customer actions always use that account's wallet, including for administrators. Administrative actions require an administrator session and use the separate organizer or gate signer. There is no customer-identity switch. All signer material is reproducible development material; it must never secure real assets.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Owned: issue sample ticket
-    Owned --> Listed: owner lists within cap
-    Listed --> Owned: cancel listing
-    Listed --> Owned: buy and append held purchase
-    Owned --> UnderReview: current buyer reports issue
-    UnderReview --> Owned: support declines claim
-    UnderReview --> Voided: support approves full-chain refund
-    Owned --> Used: authorized gate admits and settles
-    Used --> [*]
-    Voided --> [*]
-```
+Customer responses exclude the administrator ledger and unrelated balances. Customers see their tickets and transaction relationships plus available listings. These restrictions do not hide blockchain history from the local operator.
 
-Only `buy` changes an existing ticket's owner. `issue` creates a new right; it cannot reassign an old one. There is no unrestricted transfer or ERC-721 approval route. That preserves the resale and protection rules at the cost of generic NFT wallet/marketplace compatibility.
+## Events, inventory and purchases
 
-Entry requires an unused, unlisted, non-void ticket with no pending claim. A pending claim also blocks listing and new entry proofs. A report can be submitted only by the current holder of a purchased, unused, unlisted ticket, once during that ownership period. A declined claim restores entry and listing; a later purchase starts a new claim period. An approved claim permanently voids the ticket.
+An Event has an immutable contract policy: name, face value, fee basis points, capacity and start/end timestamps. Venue, city, category, artwork and descriptive text live in the persisted catalog. Snapshots join these by Event ID. Dates display in Europe/Riga time; event-form inputs use the browser's local time.
 
-## Held-payment accounting
+A Ticket retains its owner, listing revision, admission nonce and separate `used`, `voided` and `settled` flags. Seller-submitted tickets retain their provenance. Reference normalization ignores case, spaces and hyphens; only a hash reaches the contract. One event cannot accept the same hash twice. Issued and submitted tickets share capacity. This establishes local uniqueness, not external authenticity. Initial inventory belongs to seeded test wallets; these are not registered customer accounts or selectable login identities.
 
-Checkout supplies the ticket ID, the observed listing revision and the exact payment. The contract checks availability, current revision, distinct buyer/seller, purchase-chain capacity and payment amount. In one transaction it changes ownership, clears the listing, advances revision/nonce and appends the purchase to the held-funds chain. It does **not** make seller proceeds withdrawable at checkout.
+Each ticket stores at most 20 Purchases: seller, buyer, amount and fee. A Credit is a withdrawable amount still inside the contract. Claims store bounded reasons and review status, without personal evidence or free-text complaints.
 
-For each purchase, `fee = floor(price * feeBps / 10000)` in wei. Fees remain held with the rest of the price. All purchases remain pending even when the ticket is resold again. This avoids paying an earlier seller before the final holder discovers an entry problem.
+## Settlement and deadlines
 
-| Scenario                            | Held in contract          | Credits after successful admission | Credits after approved refund |
-| ----------------------------------- | ------------------------- | ---------------------------------- | ----------------------------- |
-| Alice sells to Bob for 80, 5% share | 80                        | Alice 76; organizer 4              | Bob 80                        |
-| Bob then sells to Charlie for 90    | 170 across both purchases | Alice 76; Bob 85.5; organizer 8.5  | Bob 80; Charlie 90            |
+Checkout binds the exact amount to the current listing revision. Ownership changes, the listing clears and the purchase joins the held balance atomically. Reselling does not pay earlier sellers.
 
-Authorized admission settles every held purchase and marks the ticket used atomically. Approved review refunds each purchase's full amount to its buyer and marks the ticket void atomically. The same held amount cannot be both released and refunded. Approval releases no organizer fee. The 20-purchase cap bounds the loops used for both outcomes.
+| Outcome | Credits | Ticket result |
+| --- | --- | --- |
+| Admission | Each sale's seller proceeds and organizer share | Used and settled |
+| Approved claim | Every purchase's full amount to its buyer | Voided and settled |
+| Deadline passes without a pending claim | Each sale's proceeds and organizer share | Settled without attendance |
+| Pending claim | None | Held for review |
 
-Credits are still inside the contract until recipients withdraw. Withdrawal clears the credit before the external call and uses OpenZeppelin `nonReentrant`; failure reverts the clearing. The contract does not invoke arbitrary recipient callbacks during purchase, admission or claim resolution.
+For each purchase, `fee = floor(price * feeBps / 10000)` in wei. If Mara sells to Leo for 80 and Leo resells to Nora for 90 at a 5% share, settlement releases 76 to Mara, 85.5 to Leo and 8.5 to the organizer. An approved refund instead credits Leo 80 and Nora 90. The event share is not a separate platform fee, and the organizer's contract credit is separate from the administrator's personal customer wallet.
 
-There is no event-end payout, claim deadline, automatic escalation or no-show rule. Without admission or approved review, funds remain held. Support decisions are trusted inputs, not facts independently discovered by the contract. These are material operating-model limits.
+Listing, checkout, issuance, submission and admission stop at event end. Early admission remains possible in the test environment. The current buyer may report through `endsAt + 86400`, inclusive. `releaseExpired` becomes valid strictly afterward, while payment remains held and no claim is pending. Settlement clears any listing and cannot repeat. A rejected overdue claim allows settlement; approval refunds it. Pending reviews have no automatic decision or escalation deadline.
 
-## Entry proof
+The application invokes due settlement every 30 seconds, on reads and before commands, and at startup. It reconciles EVM time with elapsed wall time and journals necessary clock advancement. Administrators can advance the clock under the collapsed Test controls. The contract has no background scheduler; a public deployment would need an operational transaction sender.
 
-The demo adapter creates a short-lived EIP-712 signature for the selected holder:
+Withdrawal clears a credit before the external call and uses OpenZeppelin reentrancy protection. Failed transfer reverts the clearing. Settlement changes credits without invoking recipient callbacks.
 
-```text
-Domain: name=TicketSafe, version=1, chainId=31337, verifyingContract=current contract
-Entry: ticketId, owner, gate, nonce, deadline, deploymentId
-```
+## Entry passes
 
-The usual deadline is 180 seconds from the later of wall-clock and chain time. The contract rejects expired deadlines and deadlines more than 300 seconds beyond block time. It rebuilds the digest with its current owner, nonce, gate and deployment ID and checks the recovered signer before admitting and settling the ticket.
+EIP-712 messages contain ticket ID, owner, gate, nonce, deadline and deployment ID. The domain includes chain ID and contract address. Passes normally last three minutes and never extend beyond event end.
 
-Ownership, listing and claim changes invalidate previous proofs through nonce changes. After a declined claim, generate a fresh proof. A random deployment ID also prevents restart replay when a fresh deterministic local chain reuses the same address; reset within one process deploys a different address too.
+Admission checks current ownership, authorized gate, listing and claim state, signature and expiry. It records one use and settles atomically. Ownership, listing and claim transitions invalidate previous passes. Restart preserves the deployment; explicit reset replaces it and invalidates old passes.
 
-The pass is gate-bound but there is no gate-issued challenge service, proximity check or camera integration. A copied, unexpired proof can race the holder for first use. Single-use admission prevents a second successful redemption; it does not identify the human who enters first or validate an unrelated venue's ticket.
+A copied unexpired pass can race its holder. There is no physical identity check, camera integration, venue challenge or offline gate. Single-use admission does not verify an external ticket.
 
-## API and source map
+## Deliberate limits
 
-The new protection actions are `reportIssue { ticketId, reason }` and `resolveRefund { ticketId, approved }`. Reports use one of `entry_refused`, `event_cancelled` or `other`. Approval is a Boolean; the server calls the organizer/reviewer signer only when that presenter role is selected. Contract authorization remains authoritative.
+There are no unrestricted ERC-721 transfers or approvals that bypass resale rules. The organizer also acts as reviewer. Evidence collection, appeals, real provider imports, payment processing, email verification, password recovery, public hosting and independent security review remain outside the implementation.
 
-| Path                       | Responsibility                                                          |
-| -------------------------- | ----------------------------------------------------------------------- |
-| `contracts/TicketSafe.sol` | Ownership, held purchase chain, review, settlement and entry invariants |
-| `server/chain.mjs`         | Local network, compilation, fixtures, signing and state snapshots       |
-| `server/http.mjs`          | Bounded local actions and static files                                  |
-| `server/start.mjs`         | One-command application lifecycle                                       |
-| `web/`                     | Customer marketplace and separated presenter tools                      |
-| `test/`                    | Contract and HTTP integration tests                                     |
-
-## Technical references
-
-- [Solidity security considerations](https://docs.soliditylang.org/en/latest/security-considerations.html)
-- [EIP-712 typed structured data](https://eips.ethereum.org/EIPS/eip-712)
-- [Hardhat Network Manager](https://hardhat.org/docs/reference/network-manager)
-- [ethers v6 documentation](https://docs.ethers.org/v6/)
-- [OpenZeppelin cryptography utilities](https://docs.openzeppelin.com/contracts/5.x/api/utils#cryptography)
+One Hardhat node executes actual bytecode and returns local receipts and logs. It does not demonstrate distributed consensus, public-network finality or venue throughput.

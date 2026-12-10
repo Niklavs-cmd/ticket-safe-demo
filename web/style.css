@@ -44,6 +44,7 @@ button:disabled {
 }
 button:focus-visible,
 a:focus-visible,
+summary:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
@@ -859,7 +860,14 @@ h3 {
   gap: 36px;
   align-items: start;
 }
+.details-grid > *,
+.two-col > *,
+.three-col > * {
+  min-width: 0;
+}
 .detail-poster {
+  width: 100%;
+  min-width: 0;
   aspect-ratio: 1.75;
   border-radius: 16px;
   padding: 32px;
@@ -882,7 +890,7 @@ h3 {
 }
 .event-facts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
@@ -1011,13 +1019,13 @@ h3 {
 }
 .two-col {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
   margin-top: 24px;
 }
 .three-col {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
 }
 .two-col > .panel,
@@ -1031,6 +1039,7 @@ h3 {
 }
 .field {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 8px;
   margin-bottom: 18px;
@@ -1049,6 +1058,8 @@ input,
 select,
 textarea {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid #cfd4cc;
   border-radius: 8px;
   min-height: 46px;
@@ -1077,6 +1088,7 @@ textarea {
 }
 .form-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 .form-stack .field {
@@ -1604,11 +1616,11 @@ dialog textarea {
   font-size: 0.7rem;
   color: var(--muted);
 }
-.preview-strip {
+.environment-strip {
   border-top: 1px solid var(--line);
   background: #eeeee7;
 }
-.preview-inner {
+.environment-inner {
   max-width: 1200px;
   margin: auto;
   padding: 8px 40px;
@@ -1619,20 +1631,20 @@ dialog textarea {
   color: #666f69;
   font-size: 0.66rem;
 }
-.preview-inner > span {
+.environment-inner > span {
   display: flex;
   align-items: center;
   gap: 7px;
   line-height: 1.5;
 }
-.preview-dot {
+.environment-dot {
   width: 5px;
   height: 5px;
   flex-shrink: 0;
   border-radius: 50%;
   background: #6f8265;
 }
-.preview-inner .quiet {
+.environment-inner .quiet {
   font-size: 0.66rem;
   white-space: nowrap;
   padding: 6px 0;
@@ -1694,7 +1706,7 @@ dialog textarea {
   }
   .details-grid {
     gap: 24px;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .detail-poster {
     min-height: 280px;
@@ -1839,7 +1851,7 @@ dialog textarea {
     font-size: 0.7rem;
   }
   .details-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .purchase-panel {
     position: static;
@@ -1849,18 +1861,18 @@ dialog textarea {
     min-height: 240px;
   }
   .listing-row {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
   .listing-row > div:last-child {
-    width: auto;
-    display: block;
+    width: 100%;
+    display: flex;
   }
   .listing-row .btn {
-    margin-top: 6px;
+    margin-top: 0;
   }
   .two-col,
   .three-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
   .two-col > .panel,
@@ -1907,7 +1919,7 @@ dialog textarea {
     order: 3;
     width: 100%;
   }
-  .preview-inner {
+  .environment-inner {
     padding: 10px 20px;
     align-items: flex-start;
   }
@@ -1996,7 +2008,7 @@ dialog textarea {
   dialog h2 {
     font-size: 1.6rem;
   }
-  .preview-inner {
+  .environment-inner {
     flex-direction: column;
     gap: 3px;
   }
@@ -2026,5 +2038,137 @@ dialog textarea {
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Account and request states share the same form and feedback patterns. */
+.account-screen {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 64px;
+  align-items: start;
+  padding: 35px 0;
+  max-width: 980px;
+  margin: auto;
+}
+.account-screen > div > p {
+  max-width: 50ch;
+  color: var(--muted);
+}
+.account-screen .panel {
+  padding: 30px;
+}
+.request-status {
+  max-width: 1120px;
+  margin: 18px auto 0;
+  padding: 14px 18px;
+  border: 1px solid #d5dacb;
+  background: #eef2e5;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.request-status {
+  background: #fff0d6;
+  border-color: #e4cfaa;
+}
+.inline-error {
+  margin-bottom: 22px;
+}
+.inline-error:focus {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+}
+h1[tabindex="-1"]:focus,
+h2[tabindex="-1"]:focus {
+  outline: none;
+}
+.test-controls {
+  margin-top: 32px;
+}
+.test-controls > summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 44px;
+  display: list-item;
+  padding: 10px 0;
+}
+.test-controls-body {
+  padding-top: 18px;
+}
+.test-controls-body > h2 {
+  margin-top: 32px;
+}
+.ticket-origin {
+  font-size: 0.75rem !important;
+  color: var(--muted);
+}
+.hero h1 em {
+  color: inherit;
+}
+.eyebrow,
+.modal-eyebrow {
+  text-transform: none;
+  letter-spacing: 0.035em;
+  font-size: 0.75rem;
+}
+.card-meta,
+.price-line > span,
+.card-footer,
+.listing-row small,
+.field small,
+.footer-note,
+.footnote {
+  font-size: 0.75rem;
+}
+.text-link,
+.btn.small,
+.listing-row .btn,
+.main-nav button,
+.presenter-nav button {
+  font-size: 0.875rem;
+}
+.checkbox-row,
+.field label,
+.card-body p,
+.stat span,
+.receipt-row {
+  font-size: 0.875rem;
+}
+.btn,
+.main-nav button,
+.category-chip {
+  min-height: 44px;
+}
+@media (max-width: 720px) {
+  .account-screen {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding: 8px 0;
+  }
+  .request-status {
+    margin: 14px 20px 0;
+    flex-wrap: wrap;
+  }
+  .account-screen .panel {
+    padding: 24px;
+  }
+  .card-meta,
+  .price-line > span,
+  .listing-row small,
+  .footer-note,
+  .footnote {
+    font-size: 0.75rem;
+  }
+  .text-link,
+  .btn.small,
+  .listing-row .btn,
+  .main-nav button,
+  .presenter-nav button {
+    font-size: 0.875rem;
   }
 }

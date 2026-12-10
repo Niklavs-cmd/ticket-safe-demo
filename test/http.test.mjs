@@ -147,6 +147,12 @@ test("organizer API creates a policy and issues a new ticket", async () => {
     faceValue: "25",
     feeBps: 250,
     capacity: 10,
+    startsAt: Math.floor(Date.now() / 1000) + 3600,
+    endsAt: Math.floor(Date.now() / 1000) + 7200,
+    city: "Riga",
+    venue: "Workshop Hall",
+    category: "Other",
+    description: "An event created through the browser API.",
   });
   assert.equal(created.status, 200);
   const issued = await post({
@@ -157,6 +163,47 @@ test("organizer API creates a policy and issues a new ticket", async () => {
   });
   assert.equal(issued.status, 200);
   assert.equal(issued.state.tickets.at(-1).ownerRole, "charlie");
+});
+
+test("body size, malformed JSON, content type and scalar identifiers are rejected", async () => {
+  const raw = async body => fetch(base + "/api/action", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Ticket-Demo": "1" }, body,
+  });
+  assert.equal((await raw(" ".repeat(16000))).status, 400);
+  assert.equal((await raw(" ".repeat(16001))).status, 413);
+  assert.equal((await raw("{" )).status, 400);
+  assert.equal((await raw("null")).status, 400);
+  assert.equal((await raw("[]")).status, 400);
+  assert.equal((await post({ role: "alice", action: "list", ticketId: true, price: "10" })).status, 400);
+  assert.equal((await post({ role: "alice", action: "withdraw" }, { "Content-Type": "application/jsonp" })).status, 403);
+  const chunked = await new Promise((resolve, reject) => {
+    const request = http.request(base + "/api/action", { method: "POST", headers: {
+      "Content-Type": "application/json", "X-Ticket-Demo": "1",
+    } }, response => { response.resume(); response.on("end", () => resolve(response.statusCode)); });
+    request.on("error", reject); request.write(" ".repeat(8000)); request.end(" ".repeat(8001));
+  });
+  assert.equal(chunked, 413);
+});
+
+test("an unfinished request body cannot block unrelated reads and times out", async () => {
+  const isolated = createApp(ctx, { bodyTimeoutMs: 1000, application: {
+    getState: async () => ({ healthy: true }), execute: async () => ({}),
+  } });
+  await new Promise(resolve => isolated.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${isolated.address().port}`;
+  let slow;
+  try {
+    const completed = new Promise((resolve, reject) => {
+      slow = http.request(url + "/api/action", { method: "POST", headers: {
+        "Content-Type": "application/json", "X-Ticket-Demo": "1", "Content-Length": "100",
+      } }, response => { response.resume(); response.on("end", () => resolve(response.statusCode)); });
+      slow.on("error", reject); slow.write("{");
+    });
+    await new Promise(resolve => setTimeout(resolve, 25));
+    const read = await fetch(url + "/api/state", { signal: AbortSignal.timeout(700) });
+    assert.deepEqual(await read.json(), { healthy: true });
+    assert.equal(await completed, 408);
+  } finally { slow?.destroy(); await new Promise(resolve => isolated.close(resolve)); }
 });
 
 test("claim API freezes entry and requires support approval before a full refund", async () => {

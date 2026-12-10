@@ -1,6 +1,6 @@
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { ZeroAddress, ContractFactory } from "ethers";
+import { ZeroAddress, ZeroHash, ContractFactory, id } from "ethers";
 import {
   createChain,
   deploy,
@@ -11,7 +11,7 @@ import {
   UNIT,
 } from "../server/chain.mjs";
 
-let ctx, c, alice, bob, gate;
+let ctx, c, alice, bob, gate, startsAt, endsAt;
 before(async () => {
   ctx = await createChain();
 });
@@ -24,7 +24,9 @@ beforeEach(async () => {
   alice = c.connect(ctx.signers.alice);
   bob = c.connect(ctx.signers.bob);
   gate = c.connect(ctx.signers.gate);
-  await (await c.createEvent("Test event", units("100"), 500, 3)).wait();
+  startsAt = (await ctx.provider.getBlock("latest")).timestamp + 3600;
+  endsAt = startsAt + 3600;
+  await (await c.createEvent("Test event", units("100"), 500, 3, startsAt, endsAt)).wait();
   await (await c.issue(1, ctx.addresses.alice)).wait();
 });
 const rejected = (promise, pattern) => assert.rejects(promise, pattern);
@@ -37,7 +39,7 @@ const admit = async (role = "bob") => {
 };
 
 test("only the organizer creates events and issues tickets", async () => {
-  await rejected(alice.createEvent("Fake", UNIT, 500, 3), /Organizer only/);
+  await rejected(alice.createEvent("Fake", UNIT, 500, 3, startsAt, endsAt), /Organizer only/);
   await rejected(bob.issue(1, ctx.addresses.bob), /Organizer only/);
   assert.equal(await c.ticketCount(), 1n);
 });
@@ -55,7 +57,7 @@ test("invalid event policy and invalid gate are rejected", async () => {
     ["Test", UNIT, 1001, 3],
     ["Test", UNIT, 500, 0],
   ])
-    await rejected(c.createEvent(...args), /Invalid/);
+    await rejected(c.createEvent(...args, startsAt, endsAt), /Invalid/);
   const a = compile();
   await rejected(
     new ContractFactory(
@@ -419,4 +421,144 @@ test("refunding one ticket preserves another ticket's escrow", async () => {
   await (await gate.redeem(2, p.deadline, p.signature)).wait();
   assert.equal(await c.credits(ctx.addresses.alice), units("47.5"));
   assert.equal(await c.credits(ctx.addresses.organizer), units("2.5"));
+});
+
+const advanceTo = async (timestamp) => {
+  await ctx.connection.provider.request({ method: "evm_setNextBlockTimestamp", params: [timestamp] });
+  await ctx.connection.provider.request({ method: "evm_mine", params: [] });
+};
+
+test("fan submissions are owned by the sender and keep their provenance after resale", async () => {
+  await (await bob.submitTicket(1, id("SAMPLE123"))).wait();
+  const submitted = await c.tickets(2);
+  assert.equal(submitted.owner, ctx.addresses.bob);
+  assert.equal(submitted.sellerSubmitted, true);
+  assert.equal((await c.tickets(1)).sellerSubmitted, false);
+  await rejected(alice.list(2, units("50")), /Owner only/);
+  await (await bob.list(2, units("50"))).wait();
+  await (await alice.buy(2, 1, { value: units("50") })).wait();
+  assert.equal((await c.tickets(2)).owner, ctx.addresses.alice);
+  assert.equal((await c.tickets(2)).sellerSubmitted, true);
+  assert.equal(await c.heldAmount(2), units("50"));
+});
+
+test("submission rejects duplicate references, empty hashes and non-fan authorities", async () => {
+  await rejected(c.submitTicket(1, id("SAMPLE123")), /Fan only/);
+  await rejected(gate.submitTicket(1, id("SAMPLE123")), /Fan only/);
+  await rejected(bob.submitTicket(1, ZeroHash), /Invalid reference/);
+  await rejected(bob.submitTicket(999, id("SAMPLE123")), /Event missing or full/);
+  await (await bob.submitTicket(1, id("SAMPLE123"))).wait();
+  await rejected(alice.submitTicket(1, id("SAMPLE123")), /Reference already submitted/);
+  assert.equal(await c.ticketCount(), 2n);
+  await (await c.createEvent("Other event", UNIT, 0, 3, startsAt, endsAt)).wait();
+  await (await alice.submitTicket(2, id("SAMPLE123"))).wait();
+  assert.equal((await c.tickets(3)).eventId, 2n);
+});
+
+test("submitted and issued sample tickets share the capacity limit", async () => {
+  await (await bob.submitTicket(1, id("SAMPLE123"))).wait();
+  await (await alice.submitTicket(1, id("SAMPLE124"))).wait();
+  await rejected(bob.submitTicket(1, id("SAMPLE125")), /Event missing or full/);
+  await rejected(c.issue(1, ctx.addresses.alice), /Event missing or full/);
+  assert.equal((await c.events(1)).issued, 3n);
+});
+
+test("event creation rejects missing, reversed and past schedules", async () => {
+  for (const [start, end] of [[0, endsAt], [endsAt, startsAt], [1, 2]])
+    await rejected(c.createEvent("Bad schedule", UNIT, 0, 3, start, end), /Invalid event schedule/);
+});
+
+test("event end closes listing, checkout, issuance, submission and admission", async () => {
+  await list();
+  const pass = await signEntry(ctx, "alice", 1);
+  await advanceTo(endsAt);
+  await rejected(alice.list(1, UNIT), /Event has ended/);
+  await rejected(buy(), /Event has ended/);
+  await rejected(c.issue(1, ctx.addresses.bob), /Event has ended/);
+  await rejected(bob.submitTicket(1, id("SAMPLE123")), /Event has ended/);
+  await rejected(gate.redeem(1, pass.deadline, pass.signature), /Event has ended/);
+  await rejected(signEntry(ctx, "alice", 1), /Event has ended/);
+});
+
+test("a proof near event end expires no later than the event", async () => {
+  await advanceTo(endsAt - 30);
+  const pass = await signEntry(ctx, "alice", 1);
+  assert.equal(pass.deadline, endsAt);
+  await (await gate.redeem(1, pass.deadline, pass.signature)).wait();
+  assert.equal((await c.tickets(1)).used, true);
+});
+
+test("no-show release settles the complete purchase chain without recording admission", async () => {
+  await list();
+  await buy();
+  await (await bob.list(1, units("90"))).wait();
+  await buy(c.connect(ctx.signers.charlie), 3, "90");
+  await (await c.connect(ctx.signers.charlie).list(1, units("95"))).wait();
+  await advanceTo(endsAt + 86401);
+  await (await bob.releaseExpired(1)).wait();
+  const ticket = await c.tickets(1);
+  assert.equal(ticket.used, false);
+  assert.equal(ticket.voided, false);
+  assert.equal(ticket.settled, true);
+  assert.equal(ticket.price, 0n);
+  assert.equal(await c.heldAmount(1), 0n);
+  assert.equal(await c.credits(ctx.addresses.alice), units("76"));
+  assert.equal(await c.credits(ctx.addresses.bob), units("85.5"));
+  assert.equal(await c.credits(ctx.addresses.organizer), units("8.5"));
+  await rejected(c.releaseExpired(1), /No held payment/);
+  await rejected(c.connect(ctx.signers.charlie).list(1, UNIT), /Event has ended/);
+  await rejected(c.connect(ctx.signers.charlie).reportIssue(1, 1), /No protected purchase/);
+});
+
+test("claim deadline includes its final second while payout waits until the next second", async () => {
+  await list();
+  await buy();
+  const deadline = endsAt + 86400;
+  await advanceTo(deadline);
+  await rejected(c.releaseExpired.staticCall(1), /Claim window still open/);
+  await bob.reportIssue.staticCall(1, 1);
+  await advanceTo(deadline + 1);
+  await rejected(bob.reportIssue.staticCall(1, 1), /Claim deadline passed/);
+  await (await c.releaseExpired(1)).wait();
+  assert.equal((await c.tickets(1)).settled, true);
+});
+
+test("pending claims keep payment held after the deadline and approval still refunds", async () => {
+  await list();
+  await buy();
+  await ctx.connection.provider.request({ method: "evm_setNextBlockTimestamp", params: [endsAt + 86400] });
+  await (await bob.reportIssue(1, 1, { gasLimit: 1000000 })).wait();
+  await advanceTo(endsAt + 86401);
+  await rejected(c.releaseExpired(1), /Refund review pending/);
+  assert.equal(await c.heldAmount(1), units("80"));
+  await (await c.resolveRefund(1, true)).wait();
+  assert.equal(await c.credits(ctx.addresses.bob), units("80"));
+  assert.equal(await c.credits(ctx.addresses.alice), 0n);
+  assert.equal((await c.tickets(1)).settled, true);
+  await rejected(c.releaseExpired(1), /No held payment/);
+});
+
+test("a rejected overdue claim allows one no-show settlement", async () => {
+  await list();
+  await buy();
+  await (await bob.reportIssue(1, 1)).wait();
+  await advanceTo(endsAt + 86401);
+  await (await c.resolveRefund(1, false)).wait();
+  await (await c.releaseExpired(1)).wait();
+  assert.equal(await c.credits(ctx.addresses.alice), units("76"));
+  assert.equal(await c.credits(ctx.addresses.bob), 0n);
+  assert.equal((await c.tickets(1)).used, false);
+  await rejected(c.releaseExpired(1), /No held payment/);
+});
+
+test("deadline release cannot duplicate admission settlement or settle unpaid inventory", async () => {
+  await (await c.issue(1, ctx.addresses.alice)).wait();
+  await list();
+  await buy();
+  await admit();
+  await advanceTo(endsAt + 86401);
+  await rejected(c.releaseExpired(1), /No held payment/);
+  assert.equal(await c.credits(ctx.addresses.alice), units("76"));
+  await rejected(c.releaseExpired(999), /Unknown ticket/);
+  await rejected(c.releaseExpired(2), /No held payment/);
 });

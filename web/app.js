@@ -131,7 +131,7 @@ function heading(title, sub, extra = "") {
 }
 function poster(e, extra = "") {
   const m = meta(e);
-  return `<div class="poster poster-${m.style} ${extra}" aria-hidden="true"><span class="poster-kicker">${esc(m.tag)}</span><strong class="poster-title">${esc(e.name)}</strong><span class="poster-bottom">${esc(m.date)}<br>${esc(m.city)} · ${esc(m.venue)}</span></div>`;
+  return `<div class="event-image ${extra}" aria-hidden="true"><img src="/assets/${m.style}.jpg" alt="" decoding="async"></div>`;
 }
 function navigate(next, id) {
   if (accessibleRoute(next, sessionUser) === "login" && next !== "login")
@@ -213,7 +213,16 @@ function setSession(user) {
 }
 setSession(null);
 function accountScreen(register = false) {
-  return `<section class="account-screen"><div><h1>${register ? "Make your next plan." : "Welcome back."}</h1><p>${register ? "Create an account to buy tickets, publish listings and manage your plans." : "Sign in to find your tickets and manage your listings."}</p></div><div class="panel"><h2>${register ? "Create an account" : "Sign in"}</h2><form id="${register ? "register-form" : "login-form"}" class="form-stack">${register ? '<div class="field"><label for="account-name">Name</label><input id="account-name" name="name" minlength="2" maxlength="60" autocomplete="name" required></div>' : ""}<div class="field"><label for="account-email">Email</label><input id="account-email" name="email" type="email" maxlength="254" autocomplete="username" required></div><div class="field"><label for="account-password">Password</label><input id="account-password" name="password" type="password" minlength="${register ? "10" : "1"}" maxlength="128" autocomplete="${register ? "new-password" : "current-password"}" required>${register ? "<small>Use at least 10 characters.</small>" : ""}</div><button class="btn full">${register ? "Create account" : "Sign in"}</button></form><p class="footer-note">${register ? "Already have an account?" : "New to TicketSafe?"} <button class="text-link" data-view="${register ? "login" : "register"}">${register ? "Sign in" : "Create account"}</button></p></div></section>`;
+  return `<section class="account-screen">
+    <div><h1>${register ? "Create an account" : "Sign in"}</h1>
+      <p>${register ? "Buy tickets, manage your listings and keep track of payments." : "Access your tickets, listings and account balance."}</p></div>
+    <div class="panel"><form id="${register ? "register-form" : "login-form"}" class="form-stack">
+      ${register ? '<div class="field"><label for="account-name">Name</label><input id="account-name" name="name" minlength="2" maxlength="60" autocomplete="name" required></div>' : ""}
+      <div class="field"><label for="account-email">Email</label><input id="account-email" name="email" type="email" maxlength="254" autocomplete="username" required></div>
+      <div class="field"><label for="account-password">Password</label><input id="account-password" name="password" type="password" minlength="${register ? "10" : "1"}" maxlength="128" autocomplete="${register ? "new-password" : "current-password"}" required>${register ? "<small>Use at least 10 characters.</small>" : ""}</div>
+      <button class="btn full">${register ? "Create account" : "Sign in"}</button>
+    </form><p class="footer-note">${register ? "Already have an account?" : "New to TicketSafe?"} <button class="text-link" data-view="${register ? "login" : "register"}">${register ? "Sign in" : "Create account"}</button></p></div>
+  </section>`;
 }
 function syncRequestState() {
   const status = $("#request-status");
@@ -270,7 +279,19 @@ function eventCard(e) {
   const m = meta(e),
     ts = listings(e),
     price = ts.length ? Math.min(...ts.map((t) => Number(t.price))) : null;
-  return `<article class="event-card"><button class="poster-link" data-event="${e.id}" aria-label="View ${esc(e.name)}">${poster(e)}</button><div class="card-body"><div class="card-meta"><span>${esc(m.date)}</span><span>${esc(m.category)}</span></div><h3><button class="text-link" data-event="${e.id}">${esc(e.name)}</button></h3><p class="muted">${esc(m.venue)} · ${esc(m.city)}</p><div class="price-line"><span>${ts.length ? ts.length + " ticket" + (ts.length === 1 ? "" : "s") + " available" : "No tickets listed"}</span><strong>${price !== null ? "From " + money(price) : "Explore event"}</strong></div></div></article>`;
+  return `<article class="event-row">
+    <button class="event-row-media" data-event="${e.id}" aria-label="View ${esc(e.name)}">${poster(e)}</button>
+    <div class="event-row-body">
+      <p class="event-row-date">${esc(m.date)}</p>
+      <h3><button class="text-link" data-event="${e.id}">${esc(e.name)}</button></h3>
+      <p class="muted">${esc(m.venue)}, ${esc(m.city)}</p>
+      <span class="event-availability">${ts.length ? ts.length + " ticket" + (ts.length === 1 ? "" : "s") + " available" : "No tickets listed"}</span>
+    </div>
+    <div class="event-row-price">
+      ${price !== null ? `<small>From</small><strong>${money(price)}</strong>` : ""}
+      <button class="btn secondary small" data-event="${e.id}">${ts.length ? "View tickets" : "Event details"}</button>
+    </div>
+  </article>`;
 }
 function market() {
   const events = state.events.filter(
@@ -280,7 +301,25 @@ function market() {
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
-  return `<section class="hero"><div class="hero-copy"><h1>Your next night out.<br><em>With a backup plan.</em></h1><p>Buy and sell tickets with other fans. Your payment stays held until entry or the claim deadline. If entry fails, you can ask for a refund review.</p><form id="search-form" class="search-bar"><input name="search" aria-label="Search events or cities" placeholder="Search events, artists or cities" value="${esc(search)}"><button class="btn" type="submit">Find tickets</button></form><button class="text-link" data-view="protection">How buyer protection works</button></div><div class="hero-art" aria-hidden="true"><div class="hero-ticket">${poster(state.events[0])}</div><div class="hero-ticket secondary-ticket">${poster(state.events[1] || state.events[0])}</div></div></section><div class="trust-row"><span>↔ Tickets from fellow fans</span><span>◇ Payment protected during the claim window</span><span>↶ Refunds after claim approval</span></div><section id="events"><div class="section-head"><div><h2>Worth being there for.</h2></div></div><div class="categories">${["All events", "Music", "Culture", "Other"].map((c) => `<button class="category-chip ${category === c ? "active" : ""}" data-category="${c}" aria-pressed="${category === c}">${c}</button>`).join("")}</div><div class="card-grid event-grid">${events.map(eventCard).join("") || '<div class="empty"><h3>No events found</h3><p>Try a different city or event name.</p><button class="btn secondary" id="clear-search">Clear filters</button></div>'}</div></section><section class="seller-banner"><div><h2>Can’t make it? Pass it on.</h2><p>Set a fair price, find another fan and track your payout in one place.</p></div><button class="btn" data-view="sell">Sell a ticket</button></section>`;
+  return `<section class="market-intro">
+    <h1>Browse events</h1>
+    <p>Buy and sell tickets directly with other fans.</p>
+    <form id="search-form" class="search-bar">
+      <input name="search" aria-label="Search events or cities" placeholder="Search by event, venue or city" value="${esc(search)}">
+      <button class="btn" type="submit">Search</button>
+    </form>
+  </section>
+  <div class="market-layout">
+    <section id="events">
+      <div class="section-head"><h2>${search ? "Search results" : "Events"}</h2><span>${events.length} ${events.length === 1 ? "event" : "events"}</span></div>
+      <div class="categories">${["All events", "Music", "Culture", "Other"].map((c) => `<button class="category-chip ${category === c ? "active" : ""}" data-category="${c}" aria-pressed="${category === c}">${c}</button>`).join("")}</div>
+      <div class="event-list">${events.map(eventCard).join("") || '<div class="empty"><h3>No events found</h3><p>Try a different event, venue or city.</p><button class="btn secondary" id="clear-search">Clear filters</button></div>'}</div>
+    </section>
+    <aside class="marketplace-help">
+      <section><h2>Protected payments</h2><p>The seller is paid after admission, or 24 hours after the event ends if no claim is open.</p><button class="text-link" data-view="protection">How buyer protection works</button></section>
+      <section><h2>Have a ticket to sell?</h2><p>List it at or below face value. Track the sale and payout from your account.</p><button class="btn secondary" data-view="sell">Sell a ticket</button></section>
+    </aside>
+  </div>`;
 }
 function eventPage() {
   const e = state.events.find((e) => e.id === detailId);
@@ -288,7 +327,35 @@ function eventPage() {
     return '<div class="empty"><h1>Event not found</h1><button class="btn" data-view="market">Browse events</button></div>';
   const m = meta(e),
     ts = listings(e);
-  return `<button class="text-link back-link" data-view="market">← Explore events</button><div class="details-grid"><section>${poster(e, "detail-poster")}<p class="eyebrow">${esc(m.tag)}</p><h1>${esc(e.name)}</h1><p class="event-subtitle">${esc(m.line)}</p><div class="event-facts"><div><strong>${esc(m.date)}</strong><span>Doors ${esc(m.time || "TBA")}</span></div><div><strong>${esc(m.venue)}</strong><span>${esc(m.city)}</span></div><div><strong>General admission</strong><span>One person per ticket</span></div></div><h2>The experience</h2><p>${esc(m.description)}</p></section><aside class="purchase-panel panel"><p class="eyebrow">Tickets from other fans</p><h2>Make it your night.</h2><p class="muted">Face value ${money(e.faceValue)}. Resale stays at or below this price.</p>${ts.map((t) => `<div class="listing-row"><div class="seller-avatar">${esc(roleName(t.ownerRole)?.slice(0, 1) || "F")}</div><div class="listing-info"><strong>${esc(roleName(t.ownerRole) || "Fan")}’s ticket</strong><small>General admission · Ticket #${t.id}</small><small>${t.provenance === "seller_submitted" ? "Seller submitted · Not independently verified" : "Issued ticket"}</small></div><div><strong class="price">${money(t.price)}</strong><button class="btn small ${own(t) ? "secondary" : ""}" data-buy="${t.id}">${own(t) ? "Manage listing" : "Buy ticket"}</button></div></div>`).join("") || '<div class="empty"><p>No tickets are listed right now.</p></div>'}<div class="notice"><strong>Your payment stays on hold.</strong><p>The seller is paid after entry, or 24 hours after the event ends if no claim is open. If entry fails, report it before the deadline.</p><button class="text-link" data-view="protection">Read buyer protection</button></div></aside></div>`;
+  return `<button class="text-link back-link" data-view="market">All events</button>
+  <section class="event-summary">
+    ${poster(e, "detail-image")}
+    <div class="event-summary-copy">
+      <p class="event-category">${esc(m.category)}</p><h1>${esc(e.name)}</h1>
+      <div class="event-facts">
+        <div><strong>${esc(m.date)}</strong><span>Doors ${esc(m.time || "TBA")}</span></div>
+        <div><strong>${esc(m.venue)}</strong><span>${esc(m.city)}</span></div>
+      </div>
+    </div>
+  </section>
+  <div class="event-purchase-grid">
+    <section class="offer-section">
+      <div class="section-head"><h2>Available tickets</h2><span>Face value ${money(e.faceValue)}</span></div>
+      <p class="muted">One person per ticket. Resale prices cannot exceed face value.</p>
+      ${ts.map((t) => `<div class="listing-row">
+        <div class="seller-avatar">${esc(roleName(t.ownerRole)?.slice(0, 1) || "F")}</div>
+        <div class="listing-info"><strong>${esc(roleName(t.ownerRole) || "Fan")}’s ticket</strong><small>General admission · Ticket #${t.id}</small><small>${t.provenance === "seller_submitted" ? "Seller submitted · Not independently verified" : "Issued ticket"}</small></div>
+        <div><strong class="price">${money(t.price)}</strong><button class="btn small ${own(t) ? "secondary" : ""}" data-buy="${t.id}">${own(t) ? "Manage listing" : "Buy ticket"}</button></div>
+      </div>`).join("") || '<div class="empty"><h3>No tickets listed</h3><p>There are no resale tickets available for this event.</p></div>'}
+    </section>
+    <aside class="protection-summary">
+      <h2>Buyer protection</h2>
+      <p>Your payment stays held until admission or the claim deadline. An open claim pauses the seller’s payout.</p>
+      <p>If entry fails, report the problem from My tickets. Refunds require support approval.</p>
+      <button class="text-link" data-view="protection">Read the protection policy</button>
+    </aside>
+  </div>
+  <section class="event-about"><h2>About the event</h2><p>${esc(m.description)}</p></section>`;
 }
 function walletCard(t) {
   const e = eventFor(t),
@@ -333,10 +400,10 @@ function wallet() {
     );
   return (
     heading(
-      "Your tickets. Your next plans.",
-      `Everything for your next event, in one place.`,
+      "My tickets",
+      "Manage entry passes, listings and payments.",
     ) +
-    `<div class="stat-row"><div class="stat"><strong>${tickets.filter((t) => !t.used && !t.voided && !t.settled && (!t.eventEnd || state.now < t.eventEnd)).length}</strong><span>Upcoming tickets</span></div><div class="stat"><strong>${money(a.pendingSales)}</strong><span>Seller payouts on hold</span></div><div class="stat"><strong>${money(a.credits)}</strong><span>Available balance</span></div></div>${Number(a.credits) > 0 ? `<div class="notice row wrap"><div><strong>Your balance is ready.</strong><p>Includes released sales and approved refunds.</p></div><button class="btn" data-withdraw>Collect ${money(a.credits)} balance</button></div>` : ""}<div class="card-grid">${tickets.map(walletCard).join("") || '<div class="empty"><h2>Your next plan starts here.</h2><p>Tickets you buy will appear here, ready for entry or resale.</p><button class="btn" data-view="market">Explore events</button></div>'}</div>${sales.length ? `<section class="panel"><div class="section-head"><h2>Your sales</h2><span class="muted">Payouts follow admission</span></div>${sales.map(({ t, p }) => `<div class="receipt-row"><div><strong>${esc(eventFor(t).name)}</strong><small>Ticket #${t.id} · Buyer: ${esc(roleName(p.buyerRole))}</small></div><div><strong>${money(Number(p.amount) - Number(p.fee))}</strong><small>${p.status === "held" ? "Held until entry or claim deadline" : p.status === "refunded" ? "Cancelled · buyer refunded" : "Released to balance"}</small></div></div>`).join("")}</section>` : ""}`
+    `<div class="stat-row"><div class="stat"><strong>${tickets.filter((t) => !t.used && !t.voided && !t.settled && (!t.eventEnd || state.now < t.eventEnd)).length}</strong><span>Upcoming tickets</span></div><div class="stat"><strong>${money(a.pendingSales)}</strong><span>Seller payouts on hold</span></div><div class="stat"><strong>${money(a.credits)}</strong><span>Available balance</span></div></div>${Number(a.credits) > 0 ? `<div class="notice row wrap"><div><strong>Your balance is ready.</strong><p>Includes released sales and approved refunds.</p></div><button class="btn" data-withdraw>Collect ${money(a.credits)} balance</button></div>` : ""}<div class="card-grid">${tickets.map(walletCard).join("") || '<div class="empty"><h2>No tickets in your account</h2><p>Tickets you buy will appear here, ready for entry or resale.</p><button class="btn" data-view="market">Explore events</button></div>'}</div>${sales.length ? `<section class="panel"><div class="section-head"><h2>Your sales</h2><span class="muted">Payout status</span></div>${sales.map(({ t, p }) => `<div class="receipt-row"><div><strong>${esc(eventFor(t).name)}</strong><small>Ticket #${t.id} · Buyer: ${esc(roleName(p.buyerRole))}</small></div><div><strong>${money(Number(p.amount) - Number(p.fee))}</strong><small>${p.status === "held" ? "Held until entry or claim deadline" : p.status === "refunded" ? "Cancelled · buyer refunded" : "Released to balance"}</small></div></div>`).join("")}</section>` : ""}`
   );
 }
 function sell() {
@@ -347,19 +414,19 @@ function sell() {
   if (t) selectedSell = t.id;
   return (
     heading(
-      "Someone else’s best night starts here.",
-      "Sell a ticket you can no longer use. Keep the price fair. Keep everything in one place.",
+      "Sell a ticket",
+      "Add a ticket or choose one from your account to list for sale.",
     ) +
-    `<div class="section-head"><p>Choose your ticket, set a price, then review before publishing.</p><button class="btn secondary" id="add-ticket">Add ticket</button></div>${t ? `<div class="details-grid"><section class="panel"><h2>Let’s find your ticket a new fan.</h2><form id="sell-form" class="form-stack"><div class="field"><label for="sell-ticket">Choose a ticket from your account</label><select id="sell-ticket" name="ticketId">${eligible.map((x) => `<option value="${x.id}" ${x.id === t.id ? "selected" : ""}>${esc(eventFor(x).name)} · #${x.id}</option>`).join("")}</select></div><div class="field"><label for="sell-price">Your asking price (€)</label><input id="sell-price" name="price" type="number" step="0.01" min="0.01" max="${eventFor(t).faceValue}" value="${eventFor(t).faceValue}" required><small>Maximum ${money(eventFor(t).faceValue)} — the original face value.</small></div><div id="sell-estimate"></div><label class="checkbox-row"><input type="checkbox" required> I understand payout happens after entry or the claim deadline. An open claim keeps payment held, and an approved claim refunds the buyer.</label><button class="btn full">Review listing</button></form></section><aside class="sell-summary">${poster(eventFor(t))}<div class="panel"><h3>A fair handover.</h3><p>The buyer pays at checkout. Funds stay held until admission or 24 hours after the event ends. Open claims pause release. Track the sale in My tickets.</p><p class="footer-note">Add a ticket using its reference, or resell one already in your account. Seller submissions are not independently verified.</p></div></aside></div>` : '<div class="empty"><h2>No tickets ready to sell</h2><p>Add a ticket to begin, or cancel an existing listing from My tickets.</p><button class="btn" data-view="wallet">View my tickets</button></div>'}`
+    `<div class="section-head"><p>Choose your ticket, set a price, then review before publishing.</p><button class="btn secondary" id="add-ticket">Add ticket</button></div>${t ? `<div class="details-grid"><section class="panel"><h2>Listing details</h2><form id="sell-form" class="form-stack"><div class="field"><label for="sell-ticket">Choose a ticket from your account</label><select id="sell-ticket" name="ticketId">${eligible.map((x) => `<option value="${x.id}" ${x.id === t.id ? "selected" : ""}>${esc(eventFor(x).name)} · #${x.id}</option>`).join("")}</select></div><div class="field"><label for="sell-price">Your asking price (€)</label><input id="sell-price" name="price" type="number" step="0.01" min="0.01" max="${eventFor(t).faceValue}" value="${eventFor(t).faceValue}" required><small>Maximum ${money(eventFor(t).faceValue)} — the original face value.</small></div><div id="sell-estimate"></div><label class="checkbox-row"><input type="checkbox" required> I understand payout happens after entry or the claim deadline. An open claim keeps payment held, and an approved claim refunds the buyer.</label><button class="btn full">Review listing</button></form></section><aside class="sell-summary">${poster(eventFor(t))}<div class="panel"><h3>When you get paid</h3><p>The buyer pays at checkout. Funds stay held until admission or 24 hours after the event ends. Open claims pause release. Track the sale in My tickets.</p><p class="footer-note">Add a ticket using its reference, or resell one already in your account. Seller submissions are not independently verified.</p></div></aside></div>` : '<div class="empty"><h2>No tickets ready to sell</h2><p>Add a ticket to begin, or cancel an existing listing from My tickets.</p><button class="btn" data-view="wallet">View my tickets</button></div>'}`
   );
 }
 function protection() {
   return (
     heading(
-      "A backup plan for your plans.",
-      "Clear rules before checkout. A clear path if entry goes wrong.",
+      "Buyer protection",
+      "How payments, admission and refund reviews work.",
     ) +
-    `<div class="three-col"><section class="panel"><p class="eyebrow">Buy</p><h2>Your money stays held.</h2><p>Ownership moves to your account at checkout. The seller’s payout waits until admission, or 24 hours after the event ends if no claim is open.</p></section><section class="panel"><p class="eyebrow">Attend</p><h2>Get in. Enjoy the night.</h2><p>The entry check marks the ticket used and releases the held payouts. The same ticket cannot be admitted twice.</p></section><section class="panel"><p class="eyebrow">Get help</p><h2>Entry refused? Open a claim.</h2><p>Report an issue from My tickets. Support reviews it; approved claims refund the purchase price to your balance and invalidate the ticket.</p></section></div><div class="two-col"><section class="panel"><h2>What protection means</h2><ul class="clean-list"><li>Report an entry issue within 24 hours after the event ends.</li><li>If you do not attend or open a claim, payouts release after that deadline.</li><li>Funds remain held while a claim is reviewed.</li><li>A rejected scan does not automatically authorize a refund.</li><li>Approval returns the full purchase amount; no organizer share is retained.</li><li>Already-admitted tickets cannot receive an entry-failure refund.</li></ul></section><section class="panel"><h2>Know where your ticket comes from</h2><p>Seller-submitted tickets are not independently verified. Check the listing details before buying.</p><p>Buyer protection provides a review process for eligible admission problems. It does not guarantee a ticket’s authenticity or make every refused scan eligible for a refund.</p><button class="btn secondary" data-view="market">Find an event</button></section></div>`
+    `<div class="three-col"><section class="panel"><h2>At checkout</h2><p>Ownership moves to your account at checkout. The seller’s payout waits until admission, or 24 hours after the event ends if no claim is open.</p></section><section class="panel"><h2>At the gate</h2><p>The entry check marks the ticket used and releases the held payouts. The same ticket cannot be admitted twice.</p></section><section class="panel"><h2>If entry fails</h2><p>Report an issue from My tickets. Support reviews it; approved claims refund the purchase price to your balance and invalidate the ticket.</p></section></div><div class="two-col"><section class="panel"><h2>What protection means</h2><ul class="clean-list"><li>Report an entry issue within 24 hours after the event ends.</li><li>If you do not attend or open a claim, payouts release after that deadline.</li><li>Funds remain held while a claim is reviewed.</li><li>A rejected scan does not automatically authorize a refund.</li><li>Approval returns the full purchase amount; no organizer share is retained.</li><li>Already-admitted tickets cannot receive an entry-failure refund.</li></ul></section><section class="panel"><h2>Know where your ticket comes from</h2><p>Seller-submitted tickets are not independently verified. Check the listing details before buying.</p><p>Buyer protection provides a review process for eligible admission problems. It does not guarantee a ticket’s authenticity or make every refused scan eligible for a refund.</p><button class="btn secondary" data-view="market">Find an event</button></section></div>`
   );
 }
 function presenter() {
@@ -400,9 +467,9 @@ function render() {
   if (view === "sell" && $("#sell-price")) updateEstimate();
   const pageTitle =
     view === "market"
-      ? "Explore events"
+      ? "Browse events"
       : $("#content h1")?.innerText.replace(/\s+/g, " ").trim() ||
-        "Explore events";
+        "Browse events";
   document.title = `${pageTitle} — TicketSafe`;
   syncRequestState();
 }
@@ -419,7 +486,7 @@ function checkout(t) {
   const deploymentId =
     $("#content").dataset.deploymentId || state?.deploymentId;
   modal(
-    `<p class="eyebrow">Protected checkout</p><h2>One ticket. A great plan.</h2><p>${esc(e.name)} · General admission · Ticket #${t.id}</p><div class="receipt-row"><span>Ticket from ${esc(roleName(t.ownerRole))}</span><strong>${money(t.price)}</strong></div><div class="receipt-row"><span>Additional buyer fee</span><strong>${money(0)}</strong></div><div class="receipt-row total"><span>Total</span><strong>${money(t.price)}</strong></div><div class="notice"><strong>Your payment is held until entry or the claim deadline.</strong><p>Report an entry problem by ${deadlineLabel(e.claimDeadline)}. An open claim pauses payout; otherwise it releases 24 hours after the event ends. Refunds require support approval.</p></div><form id="checkout"><input name="deploymentId" type="hidden" value="${esc(deploymentId)}"><input name="ticketId" type="hidden" value="${t.id}"><input name="price" type="hidden" value="${t.price}"><input name="revision" type="hidden" value="${t.revision}"><label class="checkbox-row"><input type="checkbox" required> I understand the payment hold and refund review.</label><button class="btn full" type="submit">Buy ticket · ${money(t.price)}</button></form><p class="footer-note">Payment is simulated. No card is charged.</p>`,
+    `<h2>Confirm purchase</h2><p>${esc(e.name)} · General admission · Ticket #${t.id}</p><div class="receipt-row"><span>Ticket from ${esc(roleName(t.ownerRole))}</span><strong>${money(t.price)}</strong></div><div class="receipt-row"><span>Additional buyer fee</span><strong>${money(0)}</strong></div><div class="receipt-row total"><span>Total</span><strong>${money(t.price)}</strong></div><div class="notice"><strong>Your payment is held until entry or the claim deadline.</strong><p>Report an entry problem by ${deadlineLabel(e.claimDeadline)}. An open claim pauses payout; otherwise it releases 24 hours after the event ends. Refunds require support approval.</p></div><form id="checkout"><input name="deploymentId" type="hidden" value="${esc(deploymentId)}"><input name="ticketId" type="hidden" value="${t.id}"><input name="price" type="hidden" value="${t.price}"><input name="revision" type="hidden" value="${t.revision}"><label class="checkbox-row"><input type="checkbox" required> I understand the payment hold and refund review.</label><button class="btn full" type="submit">Buy ticket · ${money(t.price)}</button></form><p class="footer-note">Payment is simulated. No card is charged.</p>`,
   );
 }
 document.addEventListener("click", async (ev) => {
@@ -546,7 +613,7 @@ document.addEventListener("click", async (ev) => {
     if (b.dataset.claim) {
       const t = state.tickets.find((t) => t.id === Number(b.dataset.claim));
       return modal(
-        `<p class="eyebrow">Ticket support</p><h2>Let’s look into it.</h2><p>${esc(eventFor(t).name)} · Ticket #${t.id}</p><p>Your payment stays held while support reviews the issue. Opening a claim pauses entry and resale. Report by ${deadlineLabel(t.claimDeadline)}.</p><form id="claim-form" class="form-stack"><input type="hidden" name="ticketId" value="${t.id}"><div class="field"><label for="claim-reason">What happened?</label><select id="claim-reason" name="reason"><option value="entry_refused">My ticket was refused at the entrance</option><option value="event_cancelled">The event was cancelled</option><option value="other">Another admission problem</option></select></div><button class="btn full">Submit claim for review</button></form><p class="footer-note">Claims require support review before a refund is approved.</p>`,
+        `<h2>Report an entry problem</h2><p>${esc(eventFor(t).name)} · Ticket #${t.id}</p><p>Your payment stays held while support reviews the issue. Opening a claim pauses entry and resale. Report by ${deadlineLabel(t.claimDeadline)}.</p><form id="claim-form" class="form-stack"><input type="hidden" name="ticketId" value="${t.id}"><div class="field"><label for="claim-reason">What happened?</label><select id="claim-reason" name="reason"><option value="entry_refused">My ticket was refused at the entrance</option><option value="event_cancelled">The event was cancelled</option><option value="other">Another admission problem</option></select></div><button class="btn full">Submit claim for review</button></form><p class="footer-note">Claims require support review before a refund is approved.</p>`,
       );
     }
     if (b.dataset.resolve) {
@@ -660,7 +727,7 @@ document.addEventListener("submit", async (ev) => {
       if (!r) return;
       render();
       modal(
-        '<p class="eyebrow">Purchase confirmed</p><h2>That ticket is yours.</h2><p>It’s waiting in My tickets. Your payment is held until entry or the claim deadline, so the seller hasn’t been paid yet.</p><div class="notice"><strong>Purchased with buyer protection</strong><p>Need help at the entrance? Open a claim from your ticket.</p></div><button class="btn full" data-view="wallet">View my ticket</button>',
+        '<h2>Purchase confirmed</h2><p>It’s waiting in My tickets. Your payment is held until entry or the claim deadline, so the seller hasn’t been paid yet.</p><div class="notice"><strong>Purchased with buyer protection</strong><p>Need help at the entrance? Open a claim from your ticket.</p></div><button class="btn full" data-view="wallet">View my ticket</button>',
       );
       return;
     }
@@ -670,7 +737,7 @@ document.addEventListener("submit", async (ev) => {
         price = Number(d.price),
         fee = (price * e.feePercent) / 100;
       modal(
-        `<p class="eyebrow">Review your listing</p><h2>Ready to pass it on?</h2><p>${esc(e.name)} · Ticket #${t.id}</p><div class="receipt-row"><span>Asking price</span><strong>${money(price)}</strong></div><div class="receipt-row"><span>Organizer share</span><strong>${money(fee)}</strong></div><div class="receipt-row total"><span>Your payout after release</span><strong>${money(price - fee)}</strong></div><form id="publish-listing"><input type="hidden" name="ticketId" value="${t.id}"><input type="hidden" name="price" value="${price}"><button class="btn full">Publish listing</button></form>`,
+        `<h2>Review listing</h2><p>${esc(e.name)} · Ticket #${t.id}</p><div class="receipt-row"><span>Asking price</span><strong>${money(price)}</strong></div><div class="receipt-row"><span>Organizer share</span><strong>${money(fee)}</strong></div><div class="receipt-row total"><span>Your payout after release</span><strong>${money(price - fee)}</strong></div><form id="publish-listing"><input type="hidden" name="ticketId" value="${t.id}"><input type="hidden" name="price" value="${price}"><button class="btn full">Publish listing</button></form>`,
       );
       return;
     }

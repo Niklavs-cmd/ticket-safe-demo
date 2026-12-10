@@ -135,11 +135,14 @@ export function createApp(ctx, { application, auth, bodyTimeoutMs = 10000 } = {}
         "/api.js": ["api.js", "text/javascript"], "/model.js": ["model.js", "text/javascript"],
         "/presenter.js": ["presenter.js", "text/javascript"],
         "/style.css": ["style.css", "text/css"], "/favicon.svg": ["favicon.svg", "image/svg+xml"],
+        "/assets/afterglow.jpg": ["assets/afterglow.jpg", "image/jpeg"],
+        "/assets/sound.jpg": ["assets/sound.jpg", "image/jpeg"],
+        "/assets/forum.jpg": ["assets/forum.jpg", "image/jpeg"],
       };
       const file = routes[url.pathname];
       if (!file) throw fail(404, "Not found");
       const content = await fs.readFile(path.join(ROOT, "web", file[0]));
-      res.writeHead(200, { "Content-Type": `${file[1]}; charset=utf-8` }); res.end(content);
+      res.writeHead(200, { "Content-Type": file[1].startsWith("image/") ? file[1] : `${file[1]}; charset=utf-8` }); res.end(content);
     } catch (error) {
       if (error.code === "ENOENT") return json(404, { error: "Not found" });
       if ([408, 413].includes(error.status)) res.setHeader("Connection", "close");

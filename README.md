@@ -79,6 +79,7 @@ The December 10, 2026 audit reports three high-severity dependency entries throu
 - [Architecture and stored state](docs/ARCHITECTURE.md)
 - [Product scope and completion record](docs/PRODUCT.md)
 - [Verification evidence](docs/VERIFICATION.md)
+- [Event photograph credits](docs/IMAGE-CREDITS.md)
 - [Domain glossary](docs/GLOSSARY.md)
 - [Business model and operational limits](docs/BUSINESS.md)
 - [Product walkthrough](docs/DEMO.md)

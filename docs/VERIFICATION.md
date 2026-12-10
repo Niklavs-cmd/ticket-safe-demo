@@ -28,6 +28,12 @@ The running application was exercised through its actual interface:
 
 Desktop screenshots and real 390-pixel layouts were inspected for the marketplace, event details, checkout, ticket submission, registration and event administration. An event-detail overflow was fixed and rechecked. Tab and Shift+Tab moved through checkout controls; Escape closed the dialog and restored focus to the purchase button. Route and error headings received focus as intended. These checks are a focused accessibility pass, not a complete screen-reader or device certification.
 
+## Interface redesign checks
+
+The December 10 interface revision replaced the promotional hero and decorative posters with search, event photographs and comparable ticket listings. Syntax and compilation checks passed, together with all 28 frontend and HTTP tests. The three local photographs returned valid JPEG content with the correct MIME type; an unknown asset returned 404.
+
+Browser inspection covered desktop event browsing, search and its empty state, sign-in, the empty ticket wallet and checkout. Actual 390-, 640- and 768-pixel viewports were checked, including mobile registration and checkout, the signed-in header and event administration. No horizontal overflow was observed in those layouts. Checkout keyboard focus and Escape dismissal remained functional, and no browser console errors were captured. No purchase or administrator data change was submitted during this visual inspection.
+
 ## Limits
 
 No real payment processor, external ticket provider or venue was used. Account details and funds used for checks were fictional. The local browser inspection helper, saved application state and presentation materials are excluded from the repository.

@@ -126,6 +126,21 @@ function showError(error, form) {
   alert.focus();
   syncRequestState();
 }
+const ticketById = (id) => state?.tickets.find((t) => t.id === Number(id));
+async function ticketUnavailable() {
+  close();
+  try {
+    await api.refresh();
+  } catch (error) {
+    if (error.status === 401) throw error;
+  }
+  render();
+  showError(
+    new Error(
+      "This ticket is no longer available. The ticket list has been updated.",
+    ),
+  );
+}
 function heading(title, sub, extra = "") {
   return `<div class="page-head"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>${extra}</div>`;
 }
@@ -573,7 +588,9 @@ document.addEventListener("click", async (ev) => {
         afterLogin = { view: "event", id: detailId };
         return navigate("login");
       }
-      const t = state.tickets.find((t) => t.id === Number(b.dataset.buy));
+      const t = ticketById(b.dataset.buy);
+      if (!t || (!own(t) && !(Number(t.price) > 0)))
+        return ticketUnavailable();
       return own(t) ? navigate("wallet") : checkout(t);
     }
     if (b.dataset.sellTicket) {
@@ -596,8 +613,9 @@ document.addEventListener("click", async (ev) => {
       });
       if (!r) return;
       savedProof = r.code;
+      const passTicket = ticketById(r.proof.ticketId);
       modal(
-        `<div class="proof-view"><p class="eyebrow">Your entry pass</p><h2>${esc(eventFor(state.tickets.find((t) => t.id === r.proof.ticketId)).name)}</h2><p>Ticket #${r.proof.ticketId} · General admission</p><img src="${r.qr}" alt="Your signed entry QR code" width="280" height="280"><p>Show this at the entrance.<br>Valid until ${new Date(r.proof.deadline * 1000).toLocaleTimeString()}.</p><details><summary>Pass details</summary><textarea id="pass-code" aria-label="Signed entry pass" readonly>${esc(r.code)}</textarea></details><div class="row wrap"><button class="btn secondary" data-refresh-proof="${r.proof.ticketId}">Refresh entry pass</button><button class="btn secondary" id="copy-pass">Copy pass</button></div></div>`,
+        `<div class="proof-view"><p class="eyebrow">Your entry pass</p><h2>${esc(passTicket ? eventFor(passTicket).name : "Entry pass")}</h2><p>Ticket #${r.proof.ticketId} · General admission</p><img src="${r.qr}" alt="Your signed entry QR code" width="280" height="280"><p>Show this at the entrance.<br>Valid until ${new Date(r.proof.deadline * 1000).toLocaleTimeString()}.</p><details><summary>Pass details</summary><textarea id="pass-code" aria-label="Signed entry pass" readonly>${esc(r.code)}</textarea></details><div class="row wrap"><button class="btn secondary" data-refresh-proof="${r.proof.ticketId}">Refresh entry pass</button><button class="btn secondary" id="copy-pass">Copy pass</button></div></div>`,
       );
       return;
     }
@@ -611,7 +629,8 @@ document.addEventListener("click", async (ev) => {
       return;
     }
     if (b.dataset.claim) {
-      const t = state.tickets.find((t) => t.id === Number(b.dataset.claim));
+      const t = ticketById(b.dataset.claim);
+      if (!t) return ticketUnavailable();
       return modal(
         `<h2>Report an entry problem</h2><p>${esc(eventFor(t).name)} · Ticket #${t.id}</p><p>Your payment stays held while support reviews the issue. Opening a claim pauses entry and resale. Report by ${deadlineLabel(t.claimDeadline)}.</p><form id="claim-form" class="form-stack"><input type="hidden" name="ticketId" value="${t.id}"><div class="field"><label for="claim-reason">What happened?</label><select id="claim-reason" name="reason"><option value="entry_refused">My ticket was refused at the entrance</option><option value="event_cancelled">The event was cancelled</option><option value="other">Another admission problem</option></select></div><button class="btn full">Submit claim for review</button></form><p class="footer-note">Claims require support review before a refund is approved.</p>`,
       );
@@ -732,8 +751,9 @@ document.addEventListener("submit", async (ev) => {
       return;
     }
     if (f.id === "sell-form") {
-      const t = state.tickets.find((t) => t.id === Number(d.ticketId)),
-        e = eventFor(t),
+      const t = ticketById(d.ticketId);
+      if (!t) return ticketUnavailable();
+      const e = eventFor(t),
         price = Number(d.price),
         fee = (price * e.feePercent) / 100;
       modal(
